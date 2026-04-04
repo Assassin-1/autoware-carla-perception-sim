@@ -1,0 +1,23 @@
+bev_view:
+  x_range: [-50, 50]
+  y_range: [-50, 50]
+  resolution: 0.1
+  show_grid: true
+  show_ego_vehicle: true
+
+detection:
+  show_labels: true
+  show_confidence: true
+  show_velocity: true
+  color_by_class: true
+
+sensors:
+  show_lidar: true
+  show_radar: true
+  show_cameras:
+    - front
+
+theme: dark
+window:
+  geometry: null
+  splitter_sizes: null
