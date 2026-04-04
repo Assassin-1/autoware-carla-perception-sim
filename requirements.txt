@@ -1,0 +1,14 @@
+# BEV Perception Fusion - Python Dependencies
+
+# Core dependencies
+numpy>=1.21.0
+pyyaml>=5.4.0
+
+# GUI dependencies
+PyQt5>=5.15.0
+
+# ROS 2 dependencies (通常通过apt安装)
+# rclpy
+# std_msgs
+# sensor_msgs
+# geometry_msgs
