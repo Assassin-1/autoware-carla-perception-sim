@@ -17,6 +17,12 @@ rosidl_generate_interfaces(${PROJECT_NAME}
 
 ament_python_install_package(bev_perception_core)
 ament_python_install_package(bev_perception_qt)
+ament_python_install_package(bev_perception_rviz)
+
+install(PROGRAMS
+  scripts/run_gui.py
+  DESTINATION lib/${PROJECT_NAME}
+)
 
 install(DIRECTORY
   config

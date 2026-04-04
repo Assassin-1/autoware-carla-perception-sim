@@ -1,0 +1,82 @@
+/* BEV Perception GUI Stylesheet */
+
+QMainWindow {
+    background-color: #1e1e1e;
+}
+
+QWidget {
+    color: #ffffff;
+    background-color: #2d2d2d;
+    font-family: Arial, sans-serif;
+    font-size: 10pt;
+}
+
+QGroupBox {
+    border: 1px solid #555555;
+    border-radius: 5px;
+    margin-top: 10px;
+    font-weight: bold;
+    padding-top: 10px;
+}
+
+QGroupBox::title {
+    subcontrol-origin: margin;
+    left: 10px;
+    padding: 0 5px;
+}
+
+QPushButton {
+    background-color: #3d7cbf;
+    border: none;
+    padding: 6px 12px;
+    border-radius: 3px;
+    color: white;
+    font-weight: bold;
+}
+
+QPushButton:hover {
+    background-color: #4a90d9;
+}
+
+QPushButton:pressed {
+    background-color: #2d5c8f;
+}
+
+QTableWidget {
+    border: 1px solid #555555;
+    background-color: #252525;
+    gridline-color: #444444;
+    alternate-background-color: #2a2a2a;
+}
+
+QTableWidget::item:selected {
+    background-color: #3d7cbf;
+}
+
+QHeaderView::section {
+    background-color: #3d3d3d;
+    color: white;
+    padding: 4px;
+    border: 1px solid #555555;
+    font-weight: bold;
+}
+
+QStatusBar {
+    background-color: #2d2d2d;
+    border-top: 1px solid #444444;
+}
+
+QSplitter::handle {
+    background-color: #444444;
+}
+
+QSplitter::handle:hover {
+    background-color: #555555;
+}
+
+QTextEdit {
+    background-color: #1e1e1e;
+    border: 1px solid #444444;
+    color: #cccccc;
+    font-family: monospace;
+}
