@@ -1,0 +1,69 @@
+# CARLA connection configuration
+carla_connection:
+  host: 192.168.1.100
+  port: 2000
+  timeout: 10.0
+
+# Enabled sensors list
+enabled_sensors:
+  # Existing sensors (camera, lidar, etc. would go here)
+  # Radar sensors
+  - RADAR_FRONT/camera_link
+  - RADAR_FRONT_LEFT/camera_link
+  - RADAR_FRONT_RIGHT/camera_link
+
+# Sensor mappings
+sensor_mappings:
+  # Front radar
+  RADAR_FRONT/camera_link:
+    carla_type: sensor.other.radar
+    id: RADAR_FRONT
+    ros_config:
+      frame_id: RADAR_FRONT
+      topic: /sensing/radar/front/raw
+      frequency_hz: 10
+      qos_profile: reliable
+    parameters:
+      range: 100.0
+      horizontal_fov: 90.0
+      vertical_fov: 25.0
+      points_per_second: 10000
+      rotation_frequency: 10.0
+      radar_frequency: 77.0
+      noise_stddev: 0.0
+
+  # Front left radar
+  RADAR_FRONT_LEFT/camera_link:
+    carla_type: sensor.other.radar
+    id: RADAR_FRONT_LEFT
+    ros_config:
+      frame_id: RADAR_FRONT_LEFT
+      topic: /sensing/radar/front_left/raw
+      frequency_hz: 10
+      qos_profile: reliable
+    parameters:
+      range: 80.0
+      horizontal_fov: 70.0
+      vertical_fov: 25.0
+      points_per_second: 8000
+      rotation_frequency: 10.0
+      radar_frequency: 77.0
+      noise_stddev: 0.0
+
+  # Front right radar
+  RADAR_FRONT_RIGHT/camera_link:
+    carla_type: sensor.other.radar
+    id: RADAR_FRONT_RIGHT
+    ros_config:
+      frame_id: RADAR_FRONT_RIGHT
+      topic: /sensing/radar/front_right/raw
+      frequency_hz: 10
+      qos_profile: reliable
+    parameters:
+      range: 80.0
+      horizontal_fov: 70.0
+      vertical_fov: 25.0
+      points_per_second: 8000
+      rotation_frequency: 10.0
+      radar_frequency: 77.0
+      noise_stddev: 0.0

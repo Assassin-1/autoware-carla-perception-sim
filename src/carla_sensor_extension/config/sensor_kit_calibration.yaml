@@ -1,0 +1,26 @@
+# Radar sensors calibration
+# Coordinate system: x forward, y left, z up
+
+RADAR_FRONT/camera_link:
+  x: 2.200
+  y: 0.000
+  z: 1.200
+  roll: 0.000
+  pitch: 0.000
+  yaw: 0.000
+
+RADAR_FRONT_LEFT/camera_link:
+  x: 2.000
+  y: -0.400
+  z: 1.200
+  roll: 0.000
+  pitch: 0.000
+  yaw: -0.349
+
+RADAR_FRONT_RIGHT/camera_link:
+  x: 2.000
+  y: 0.400
+  z: 1.200
+  roll: 0.000
+  pitch: 0.000
+  yaw: 0.349
