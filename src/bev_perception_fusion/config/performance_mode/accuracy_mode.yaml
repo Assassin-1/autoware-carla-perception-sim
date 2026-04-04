@@ -1,0 +1,19 @@
+object_merger:
+  iou_threshold: 0.3
+  use_lidar_confidence: true
+  use_radar_confidence: true
+  confidence_weight:
+    lidar: 0.6
+    camera: 0.3
+    radar: 0.1
+
+bevfusion:
+  model: resnet50
+  nms_threshold: 0.2
+  use_flip: true
+  use_tta: true
+
+tracker:
+  tracking_frequency: 10Hz
+  max_missed: 5
+  min_hits: 2
