@@ -41,74 +41,74 @@ if HAS_ROS:
     except ImportError:
         HAS_MSGS = False
         from std_msgs.msg import String
+
+    class BevSubscriber(Node):
+        """BEV数据订阅节点"""
+
+        def __init__(self, topic="/perception/bev_objects"):
+            super().__init__("bev_subscriber")
+            self.message_count = 0
+            self.recent_objects = deque(maxlen=100)
+
+            # QoS配置
+            qos_profile = QoSProfile(
+                reliability=ReliabilityPolicy.BEST_EFFORT,
+                durability=DurabilityPolicy.VOLATILE,
+                depth=10
+            )
+
+            if HAS_MSGS:
+                self.subscription = self.create_subscription(
+                    BevPerceptionOutput,
+                    topic,
+                    self._bev_callback,
+                    qos_profile
+                )
+                self.get_logger().info(f"订阅话题 (自定义消息): {topic}")
+            else:
+                self.subscription = self.create_subscription(
+                    String,
+                    topic,
+                    self._string_callback,
+                    qos_profile
+                )
+                self.get_logger().warn(f"订阅话题 (String): {topic}")
+                self.get_logger().warn("自定义消息不可用，显示基础信息")
+
+            # 统计定时器
+            self.stats_timer = self.create_timer(5.0, self._print_stats)
+
+        def _bev_callback(self, msg):
+            """BEV消息回调"""
+            self.message_count += 1
+            self.recent_objects.extend([obj.id for obj in msg.objects])
+
+            if self.message_count % 10 == 0:
+                self.get_logger().info(
+                    f"收到 #{self.message_count} | "
+                    f"模式: {msg.performance_mode} | "
+                    f"物体: {len(msg.objects)}"
+                )
+
+        def _string_callback(self, msg):
+            """String消息回调"""
+            self.message_count += 1
+            if self.message_count % 10 == 0:
+                self.get_logger().info(f"收到 #{self.message_count}: {msg.data}")
+
+        def _print_stats(self):
+            """打印统计信息"""
+            if self.message_count == 0:
+                return
+
+            unique_objects = len(set(self.recent_objects))
+            self.get_logger().info(
+                f"统计: 总消息 {self.message_count} | "
+                f"最近唯一ID {unique_objects}"
+            )
 else:
     HAS_MSGS = False
-
-
-class BevSubscriber(Node):
-    """BEV数据订阅节点"""
-
-    def __init__(self, topic="/perception/bev_objects"):
-        super().__init__("bev_subscriber")
-        self.message_count = 0
-        self.recent_objects = deque(maxlen=100)
-
-        # QoS配置
-        qos_profile = QoSProfile(
-            reliability=ReliabilityPolicy.BEST_EFFORT,
-            durability=DurabilityPolicy.VOLATILE,
-            depth=10
-        )
-
-        if HAS_MSGS:
-            self.subscription = self.create_subscription(
-                BevPerceptionOutput,
-                topic,
-                self._bev_callback,
-                qos_profile
-            )
-            self.get_logger().info(f"订阅话题 (自定义消息): {topic}")
-        else:
-            self.subscription = self.create_subscription(
-                String,
-                topic,
-                self._string_callback,
-                qos_profile
-            )
-            self.get_logger().warn(f"订阅话题 (String): {topic}")
-            self.get_logger().warn("自定义消息不可用，显示基础信息")
-
-        # 统计定时器
-        self.stats_timer = self.create_timer(5.0, self._print_stats)
-
-    def _bev_callback(self, msg):
-        """BEV消息回调"""
-        self.message_count += 1
-        self.recent_objects.extend([obj.id for obj in msg.objects])
-
-        if self.message_count % 10 == 0:
-            self.get_logger().info(
-                f"收到 #{self.message_count} | "
-                f"模式: {msg.performance_mode} | "
-                f"物体: {len(msg.objects)}"
-            )
-
-    def _string_callback(self, msg):
-        """String消息回调"""
-        self.message_count += 1
-        if self.message_count % 10 == 0:
-            self.get_logger().info(f"收到 #{self.message_count}: {msg.data}")
-
-    def _print_stats(self):
-        """打印统计信息"""
-        if self.message_count == 0:
-            return
-
-        unique_objects = len(set(self.recent_objects))
-        self.get_logger().info(
-            f"统计: 总消息 {self.message_count} | "
-            f"最近唯一ID {unique_objects}"
-        )
+    BevSubscriber = None
 
 
 def main():

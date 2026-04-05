@@ -1,19 +1,17 @@
 #!/bin/bash
-"""
-端到端完整流水线演示
-
-这个脚本启动完整的BEV感知流水线，包括：
-- CARLA仿真环境 (可选)
-- 传感器数据发布
-- BEV感知融合
-- 性能模式管理
-- GUI可视化
-
-使用方法:
-    ./demo_full_pipeline.sh
-    ./demo_full_pipeline.sh --no-carla
-    ./demo_full_pipeline.sh --mode accuracy
-"""
+# 端到端完整流水线演示
+#
+# 这个脚本启动完整的BEV感知流水线，包括：
+# - CARLA仿真环境 (可选)
+# - 传感器数据发布
+# - BEV感知融合
+# - 性能模式管理
+# - GUI可视化
+#
+# 使用方法:
+#     ./demo_full_pipeline.sh
+#     ./demo_full_pipeline.sh --no-carla
+#     ./demo_full_pipeline.sh --mode accuracy
 
 set -e
 

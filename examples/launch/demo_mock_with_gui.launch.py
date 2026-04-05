@@ -35,30 +35,9 @@ def generate_launch_description():
         name='mock_publisher'
     )
 
-    # Performance mode manager
-    performance_mode_node = Node(
-        package='bev_perception_fusion',
-        executable='performance_mode_manager.py',
-        name='performance_mode_manager',
-        output='screen',
-        parameters=[{
-            'mode': LaunchConfiguration('mode')
-        }]
-    )
-
-    # Output converter
-    output_converter_node = Node(
-        package='bev_perception_fusion',
-        executable='output_converter_node.py',
-        name='output_converter',
-        output='screen'
-    )
-
     return LaunchDescription([
         mode_arg,
         rate_arg,
         topic_arg,
-        mock_publisher,
-        performance_mode_node,
-        output_converter_node
+        mock_publisher
     ])
