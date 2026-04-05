@@ -36,6 +36,8 @@ class BevPerceptionMainWindow(QMainWindow):
         self._ros_executor: Optional[MultiThreadedExecutor] = None
         self._ros_thread: Optional[threading.Thread] = None
         self._ros_interface: Optional[BevPerceptionRosInterface] = None
+        self._cached_detections = []
+        self._cached_mode = ''
 
         self._init_ui()
         self._init_ros()
@@ -163,15 +165,38 @@ class BevPerceptionMainWindow(QMainWindow):
 
         self._frame_count = 0
 
+    def _detections_equal(self, dets1, dets2) -> bool:
+        """Check if two detection lists are equal."""
+        if len(dets1) != len(dets2):
+            return False
+
+        for d1, d2 in zip(dets1, dets2):
+            if d1.id != d2.id:
+                return False
+            if abs(d1.confidence - d2.confidence) > 0.001:
+                return False
+            if abs(d1.x - d2.x) > 0.001:
+                return False
+            if abs(d1.y - d2.y) > 0.001:
+                return False
+
+        return True
+
     @pyqtSlot(BevPerceptionOutput)
     def _on_bev_objects(self, msg: BevPerceptionOutput):
-        """Handle BEV objects message."""
-        self.bev_view.update_detections(msg.objects)
-        self.detection_list.update_detections(msg.objects)
-        self._frame_count += 1
+        """Handle BEV objects message with change detection."""
+        # Only update if detections have changed
+        if not self._detections_equal(self._cached_detections, msg.objects):
+            self._cached_detections = msg.objects
+            self.bev_view.update_detections(msg.objects)
+            self.detection_list.update_detections(msg.objects)
 
-        # Update status
-        self.sensor_panel.set_mode(msg.performance_mode)
+        # Only update mode if it has changed
+        if msg.performance_mode != self._cached_mode:
+            self._cached_mode = msg.performance_mode
+            self.sensor_panel.set_mode(msg.performance_mode)
+
+        self._frame_count += 1
 
     def _on_mode_changed(self, mode: str):
         """Handle mode change request."""

@@ -16,6 +16,10 @@ class SensorPanel(QWidget):
 
     def __init__(self, parent=None):
         super().__init__(parent)
+        self._current_mode = 'balanced'
+        self._cached_lidar_hz = -1.0
+        self._cached_radar_hz = -1.0
+        self._cached_camera_hz = -1.0
         self._init_ui()
 
     def _init_ui(self):
@@ -74,10 +78,16 @@ class SensorPanel(QWidget):
         else:
             return
 
-        self.mode_changed.emit(mode)
+        if mode != self._current_mode:
+            self._current_mode = mode
+            self.mode_changed.emit(mode)
 
     def set_mode(self, mode: str):
-        """Set current mode."""
+        """Set current mode with change detection."""
+        if mode == self._current_mode:
+            return
+
+        self._current_mode = mode
         if mode == 'accuracy':
             self.accuracy_radio.setChecked(True)
         elif mode == 'balanced':
@@ -86,7 +96,23 @@ class SensorPanel(QWidget):
             self.speed_radio.setChecked(True)
 
     def update_sensor_frequencies(self, lidar_hz: float, radar_hz: float, camera_hz: float):
-        """Update sensor frequency display."""
-        self.lidar_status.setText(f"✓ LiDAR: {lidar_hz:.1f} Hz")
-        self.radar_status.setText(f"✓ Radar×3: {radar_hz:.1f} Hz")
-        self.camera_status.setText(f"✓ Camera×6: {camera_hz:.1f} Hz")
+        """Update sensor frequency display with change detection."""
+        # Skip update if frequencies haven't changed significantly
+        changed = False
+
+        if abs(lidar_hz - self._cached_lidar_hz) > 0.1:
+            self._cached_lidar_hz = lidar_hz
+            changed = True
+
+        if abs(radar_hz - self._cached_radar_hz) > 0.1:
+            self._cached_radar_hz = radar_hz
+            changed = True
+
+        if abs(camera_hz - self._cached_camera_hz) > 0.1:
+            self._cached_camera_hz = camera_hz
+            changed = True
+
+        if changed:
+            self.lidar_status.setText(f"✓ LiDAR: {lidar_hz:.1f} Hz")
+            self.radar_status.setText(f"✓ Radar×3: {radar_hz:.1f} Hz")
+            self.camera_status.setText(f"✓ Camera×6: {camera_hz:.1f} Hz")

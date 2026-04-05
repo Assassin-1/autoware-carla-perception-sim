@@ -6,7 +6,12 @@ from typing import List, Optional
 from PyQt5.QtWidgets import QWidget, QVBoxLayout, QGroupBox, QTableWidget, QTableWidgetItem, QHeaderView
 from PyQt5.QtCore import Qt, pyqtSignal
 
-from bev_perception_fusion.msg import BevObject
+try:
+    from bev_perception_fusion.msg import BevObject
+    HAS_ROS_MSGS = True
+except ImportError:
+    HAS_ROS_MSGS = False
+    BevObject = object
 
 
 class DetectionList(QWidget):
@@ -16,6 +21,7 @@ class DetectionList(QWidget):
 
     def __init__(self, parent=None):
         super().__init__(parent)
+        self._cached_detections: List[BevObject] = []
         self._init_ui()
 
     def _init_ui(self):
@@ -44,8 +50,31 @@ class DetectionList(QWidget):
         group.setLayout(group_layout)
         layout.addWidget(group)
 
+    def _detections_equal(self, dets1: List[BevObject], dets2: List[BevObject]) -> bool:
+        """Check if two detection lists are equal."""
+        if len(dets1) != len(dets2):
+            return False
+
+        for d1, d2 in zip(dets1, dets2):
+            # Quick check by ID and confidence
+            if d1.id != d2.id:
+                return False
+            if abs(d1.confidence - d2.confidence) > 0.001:
+                return False
+            if abs(d1.x - d2.x) > 0.001:
+                return False
+            if abs(d1.y - d2.y) > 0.001:
+                return False
+
+        return True
+
     def update_detections(self, detections: List[BevObject]):
-        """Update the detection list."""
+        """Update the detection list with change detection."""
+        # Skip update if detections haven't changed
+        if self._detections_equal(self._cached_detections, detections):
+            return
+
+        self._cached_detections = detections
         self.table.setRowCount(len(detections))
 
         for row, det in enumerate(detections):

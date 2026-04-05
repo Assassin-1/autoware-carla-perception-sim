@@ -2,7 +2,7 @@
 BEV View Widget - Renders BEV space with detections, point clouds, and grid.
 """
 
-from typing import List, Optional
+from typing import List, Optional, Any
 import math
 
 from PyQt5.QtWidgets import QWidget, QSizePolicy
@@ -10,7 +10,13 @@ from PyQt5.QtCore import Qt, QPointF, QRectF
 from PyQt5.QtGui import QPainter, QPen, QBrush, QColor, QFont, QTransform
 
 from bev_perception_core import BevPerceptionConfig
-from bev_perception_fusion.msg import BevObject
+
+try:
+    from bev_perception_fusion.msg import BevObject
+    HAS_ROS_MSGS = True
+except ImportError:
+    HAS_ROS_MSGS = False
+    BevObject = Any
 
 
 class BevViewWidget(QWidget):
@@ -20,7 +26,9 @@ class BevViewWidget(QWidget):
         super().__init__(parent)
         self.config = config
         self.detections: List[BevObject] = []
+        self._cached_detections: List[BevObject] = []
         self.lidar_points = None
+        self._cached_lidar_points = None
         self.radar_points = None
         self._scale = 5.0  # pixels per meter
         self._offset_x = 0.0
@@ -231,13 +239,41 @@ class BevViewWidget(QWidget):
         # Restore transform
         painter.setTransform(transform)
 
+    def _detections_equal(self, dets1: List[BevObject], dets2: List[BevObject]) -> bool:
+        """Check if two detection lists are equal."""
+        if len(dets1) != len(dets2):
+            return False
+
+        for d1, d2 in zip(dets1, dets2):
+            # Quick check by ID and key properties
+            if d1.id != d2.id:
+                return False
+            if abs(d1.confidence - d2.confidence) > 0.001:
+                return False
+            if abs(d1.x - d2.x) > 0.001:
+                return False
+            if abs(d1.y - d2.y) > 0.001:
+                return False
+
+        return True
+
     def update_detections(self, detections: List[BevObject]):
-        """Update the list of detections."""
+        """Update the list of detections with change detection."""
+        # Skip update if detections haven't changed
+        if self._detections_equal(self._cached_detections, detections):
+            return
+
+        self._cached_detections = detections
         self.detections = detections
         self.update()
 
     def update_lidar(self, points):
-        """Update LiDAR point cloud."""
+        """Update LiDAR point cloud with change detection."""
+        # Skip update if points are the same object
+        if points is self._cached_lidar_points:
+            return
+
+        self._cached_lidar_points = points
         self.lidar_points = points
         self.update()
 
