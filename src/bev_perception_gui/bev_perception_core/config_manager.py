@@ -12,7 +12,7 @@ class BevPerceptionConfig:
 
     def __init__(self, config_path: Optional[str] = None):
         self.config = self._load_default_config()
-        self.theme = None
+        self._theme_cache = None
         if config_path:
             self._load_from_file(config_path)
 
@@ -65,8 +65,8 @@ class BevPerceptionConfig:
         path = Path(theme_path)
         if path.exists():
             with open(path, 'r') as f:
-                self.theme = yaml.safe_load(f)
-                return self.theme
+                self._theme_cache = yaml.safe_load(f)
+                return self._theme_cache
         return {}
 
     def save(self, config_path: str):

@@ -11,6 +11,7 @@ from std_msgs.msg import Header
 from sensor_msgs.msg import PointCloud2, Image
 from autoware_perception_msgs.msg import DetectedObjects
 from bev_perception_fusion.msg import BevPerceptionOutput, BevObject
+from bev_perception_gui.msg import GuiCommand
 
 
 class BevPerceptionRosInterface:
@@ -18,6 +19,25 @@ class BevPerceptionRosInterface:
     ROS 2 communication interface for BEV perception GUI.
     Can be used by both PyQt app and RViz2 plugin.
     """
+
+    # QoS profiles as class constants
+    QOS_RELIABLE = QoSProfile(
+        reliability=ReliabilityPolicy.RELIABLE,
+        durability=DurabilityPolicy.TRANSIENT_LOCAL,
+        depth=10
+    )
+
+    QOS_SENSOR = QoSProfile(
+        reliability=ReliabilityPolicy.BEST_EFFORT,
+        durability=DurabilityPolicy.VOLATILE,
+        depth=10
+    )
+
+    QOS_SENSOR_SHALLOW = QoSProfile(
+        reliability=ReliabilityPolicy.BEST_EFFORT,
+        durability=DurabilityPolicy.VOLATILE,
+        depth=5
+    )
 
     def __init__(self, node_name: str = "bev_perception_gui"):
         self.node = Node(node_name)
@@ -32,24 +52,12 @@ class BevPerceptionRosInterface:
 
     def _setup_subscribers(self):
         """Setup ROS 2 subscribers."""
-        qos_reliable = QoSProfile(
-            reliability=ReliabilityPolicy.RELIABLE,
-            durability=DurabilityPolicy.TRANSIENT_LOCAL,
-            depth=10
-        )
-
-        qos_sensor = QoSProfile(
-            reliability=ReliabilityPolicy.BEST_EFFORT,
-            durability=DurabilityPolicy.VOLATILE,
-            depth=10
-        )
-
         # BEV objects
         self.node.create_subscription(
             BevPerceptionOutput,
             '/perception/object_recognition/output/bev_objects',
             self._on_bev_objects,
-            qos_reliable
+            self.QOS_RELIABLE
         )
 
         # Autoware objects
@@ -57,7 +65,7 @@ class BevPerceptionRosInterface:
             DetectedObjects,
             '/perception/object_recognition/output/autoware_objects',
             self._on_autoware_objects,
-            qos_reliable
+            self.QOS_RELIABLE
         )
 
         # LiDAR point cloud
@@ -65,7 +73,7 @@ class BevPerceptionRosInterface:
             PointCloud2,
             '/sensing/lidar/top/pointcloud_before_sync',
             self._on_lidar,
-            qos_sensor
+            self.QOS_SENSOR
         )
 
         # Camera images (will be added dynamically)
@@ -73,17 +81,10 @@ class BevPerceptionRosInterface:
 
     def _setup_publishers(self):
         """Setup ROS 2 publishers."""
-        qos_reliable = QoSProfile(
-            reliability=ReliabilityPolicy.RELIABLE,
-            durability=DurabilityPolicy.TRANSIENT_LOCAL,
-            depth=10
-        )
-
-        from bev_perception_gui.msg import GuiCommand
         self._gui_command_pub = self.node.create_publisher(
             GuiCommand,
             '/perception/gui/command',
-            qos_reliable
+            self.QOS_RELIABLE
         )
 
     def _on_bev_objects(self, msg: BevPerceptionOutput):
@@ -106,17 +107,11 @@ class BevPerceptionRosInterface:
         if camera_name in self._camera_subs:
             return
 
-        qos_sensor = QoSProfile(
-            reliability=ReliabilityPolicy.BEST_EFFORT,
-            durability=DurabilityPolicy.VOLATILE,
-            depth=5
-        )
-
         def callback(msg: Image):
             self._latest_data[f'camera_{camera_name}'] = msg
             self._invoke_callbacks(f'camera_{camera_name}', msg)
 
-        sub = self.node.create_subscription(Image, topic, callback, qos_sensor)
+        sub = self.node.create_subscription(Image, topic, callback, self.QOS_SENSOR_SHALLOW)
         self._camera_subs[camera_name] = sub
 
     def register_callback(self, event_type: str, callback: Callable):
@@ -151,7 +146,6 @@ class BevPerceptionRosInterface:
 
     def send_gui_command(self, command: str, data: str = ""):
         """Send a GUI command."""
-        from bev_perception_gui.msg import GuiCommand
         msg = GuiCommand()
         msg.header.stamp = self.node.get_clock().now().to_msg()
         msg.command = command
@@ -167,5 +161,5 @@ class BevPerceptionRosInterface:
         self.node.destroy_node()
 
     def get_node(self) -> Node:
-        """Get the underlying ROS 2 node."""
+        """Get the underlying ROS 2 node. Note: Use with caution, breaks encapsulation."""
         return self.node
