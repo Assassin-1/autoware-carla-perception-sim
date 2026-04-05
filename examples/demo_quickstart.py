@@ -40,7 +40,7 @@ class QuickStartWindow(QMainWindow):
         # 标题
         title = QLabel("BEV多传感器融合感知模块")
         title.setAlignment(Qt.AlignCenter)
-        title.setStyleSheet("font-size: 24px; font-weight: bold; margin: 20px;")
+        title.setStyleSheet("font-size: 24px; font-weight: bold; margin: 20px; color: black;")
         layout.addWidget(title)
 
         # 功能列表
@@ -51,7 +51,7 @@ class QuickStartWindow(QMainWindow):
             "  • 双输出格式 (Autoware标准 + BEV格式)\n"
             "  • 双GUI方案 (PyQt独立应用 + RViz2插件)\n"
         )
-        features.setStyleSheet("font-size: 14px; padding: 20px; background: #f0f0f0; border-radius: 8px;")
+        features.setStyleSheet("font-size: 14px; padding: 20px; background: #f0f0f0; border-radius: 8px; color: black;")
         layout.addWidget(features)
 
         # 按钮
@@ -63,7 +63,7 @@ class QuickStartWindow(QMainWindow):
         # 底部说明
         footer = QLabel("查看 examples/ 目录获取更多演示")
         footer.setAlignment(Qt.AlignCenter)
-        footer.setStyleSheet("color: #666; margin-top: 20px;")
+        footer.setStyleSheet("color: black; margin-top: 20px;")
         layout.addWidget(footer)
 
         layout.addStretch()
