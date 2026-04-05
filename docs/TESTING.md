@@ -9,6 +9,29 @@
 - CARLA 0.9.16+ (可选，用于完整测试)
 - Autoware Universe (可选，用于完整测试)
 
+## 快速测试（无需ROS）
+
+### 快速核心模块测试
+
+```bash
+cd ~/autoware-carla-perception-sim
+python3 scripts/test_core_modules.py
+```
+
+### 集成测试
+
+```bash
+cd ~/autoware-carla-perception-sim
+python3 tests/test_integration.py
+```
+
+集成测试包含：
+- 配置管理器数据流测试
+- 数据处理器与模拟数据测试
+- 变更检测逻辑测试
+- GUI组件导入测试
+- 端到端数据流测试
+
 ## 1. 编译项目
 
 ### 1.1 工作空间设置
@@ -263,3 +286,78 @@ source ~/autoware/install/setup.bash
 echo $DISPLAY
 xhost +local:docker  # 如果在Docker中运行
 ```
+
+## 8. 集成测试
+
+### 8.1 运行集成测试
+
+集成测试不需要ROS 2环境，可以直接运行：
+
+```bash
+cd ~/autoware-carla-perception-sim
+python3 tests/test_integration.py
+```
+
+### 8.2 集成测试内容
+
+| 测试项 | 说明 |
+|--------|------|
+| 配置管理器数据流 | 测试配置保存/重载/数据一致性 |
+| 数据处理器与模拟数据 | 测试BEV投影、IoU计算与模拟数据 |
+| 变更检测逻辑 | 验证变更检测逻辑的正确性 |
+| GUI组件导入 | 验证所有GUI模块可正常导入 |
+| 端到端数据流 | 完整测试从配置→数据生成→BEV投影的数据流 |
+
+### 8.3 模拟数据生成器
+
+项目包含一个模拟数据生成器，用于无ROS环境测试：
+
+```python
+from tests.mock_data import (
+    MockDataGenerator,
+    generate_mock_objects,
+    generate_mock_output
+)
+
+# 生成模拟检测对象
+objects = generate_mock_objects(10)
+
+# 生成完整的模拟输出
+output = generate_mock_output(num_objects=10, mode='balanced')
+
+# 使用自定义种子
+generator = MockDataGenerator(seed=42)
+output = generator.generate_output(5, 'accuracy')
+```
+
+### 8.4 集成测试输出示例
+
+```
+╔==========================================================╗
+║            BEV感知融合模块 - 集成测试                  ║
+╚==========================================================╝
+
+集成测试 1: 配置管理器数据流
+✓ 配置创建成功
+✓ 配置设置成功
+✓ 配置验证成功
+✓ 配置保存/重载成功
+✓ 配置管理器数据流测试通过
+
+...
+
+集成测试总结
+✓ 配置管理器数据流: 通过
+✓ 数据处理器与模拟数据: 通过
+✓ 变更检测逻辑: 通过
+✓ GUI组件导入: 通过
+✓ 端到端数据流: 通过
+
+总计: 5 个测试
+通过: 5
+失败: 0
+跳过: 0
+
+✓ 所有集成测试通过！
+```
+
