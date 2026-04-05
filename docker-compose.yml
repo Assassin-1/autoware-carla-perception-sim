@@ -1,0 +1,20 @@
+services:
+  bev-perception-dev:
+    image: autoware-carla:universe-devel-cuda
+    container_name: bev-perception-dev
+    privileged: true
+    network_mode: host
+    ipc: host
+    pid: host
+    volumes:
+      - ~/autoware-carla-perception-sim:/workspace
+      - /tmp/.X11-unix:/tmp/.X11-unix:ro
+    environment:
+      - DISPLAY=$DISPLAY
+      - TERM=xterm-256color
+      - XAUTHORITY=$XAUTHORITY
+      - XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR
+      - NVIDIA_DRIVER_CAPABILITIES=all
+      - TZ=$(cat /etc/timezone)
+    stdin_open: true
+    tty: true
