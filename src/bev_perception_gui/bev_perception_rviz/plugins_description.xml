@@ -1,0 +1,9 @@
+<library path="bev_perception_rviz">
+  <class name="bev_perception_rviz/BevPanel"
+         type="bev_perception_rviz::BevPanel"
+         base_class_type="rviz_common::Panel">
+    <description>
+      BEV Perception Panel - Displays BEV perception detections and controls.
+    </description>
+  </class>
+</library>
