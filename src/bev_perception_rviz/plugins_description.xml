@@ -3,7 +3,7 @@
          type="bev_perception_rviz::BevPanel"
          base_class_type="rviz_common::Panel">
     <description>
-      BEV Perception Panel - Displays BEV perception detections and controls.
+      BEV Perception Panel - Displays BEV perception detections and controls performance mode.
     </description>
   </class>
 </library>

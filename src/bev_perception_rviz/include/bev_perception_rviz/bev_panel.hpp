@@ -9,11 +9,14 @@
 #include <QTableWidget>
 #include <QLabel>
 #include <QVBoxLayout>
-#include <rclcpp/rclcpp.hpp>
+#include <QHBoxLayout>
+#include <QGroupBox>
+#include <memory>
 #include <string>
 #include <vector>
+#include <rclcpp/rclcpp.hpp>
 
-// Forward declare message
+// Forward declare messages
 namespace bev_perception_fusion {
 namespace msg {
 class BevPerceptionOutput;
@@ -37,7 +40,7 @@ public:
   virtual void save(rviz_common::Config config) const override;
 
 protected Q_SLOTS:
-  void onModeChanged(const QString & mode);
+  void onModeChanged();
   void onTopicChanged();
   void onRefreshClicked();
 

@@ -1,12 +1,6 @@
 /**
  * @file bev_panel.cpp
  * @brief RViz2 Panel for BEV Perception Visualization
- *
- * This is a framework implementation. To compile and use:
- * 1. Ensure ROS 2 Humble with RViz2 is installed
- * 2. Ensure bev_perception_fusion package is compiled and sourced
- * 3. Update CMakeLists.txt to include C++ RViz plugin
- * 4. Compile in ROS 2 workspace
  */
 
 #include "bev_perception_rviz/bev_panel.hpp"
@@ -17,10 +11,11 @@
 #include <QHeaderView>
 #include <QTimer>
 #include <cmath>
+#include <string>
 
-// Note: In a real implementation, include the actual message headers
-// #include <bev_perception_fusion/msg/bev_perception_output.hpp>
-// #include <bev_perception_fusion/msg/bev_object.hpp>
+#include <pluginlib/class_list_macros.hpp>
+#include <bev_perception_fusion/msg/bev_perception_output.hpp>
+#include <bev_perception_fusion/msg/bev_object.hpp>
 
 namespace bev_perception_rviz
 {
@@ -60,7 +55,7 @@ void BevPanel::createUI()
   mode_property_->addOption("speed");
 
   connect(
-    mode_property_, &rviz_common::properties::EditableComboBoxProperty::changed,
+    mode_property_, &rviz_common::properties::Property::changed,
     this, &BevPanel::onModeChanged
   );
 
@@ -79,7 +74,7 @@ void BevPanel::createUI()
     this
   );
   connect(
-    bev_topic_property_, &rviz_common::properties::StringProperty::changed,
+    bev_topic_property_, &rviz_common::properties::Property::changed,
     this, &BevPanel::onTopicChanged
   );
 
@@ -117,50 +112,74 @@ void BevPanel::createUI()
 
 void BevPanel::connectROS()
 {
-  // Note: In a real implementation, create the ROS 2 node here
-  // node_ = std::make_shared<rclcpp::Node>("bev_perception_rviz_panel");
-  // onTopicChanged();
-  status_label_->setText("Status: Framework only - needs full ROS 2 environment");
+  node_ = std::make_shared<rclcpp::Node>("bev_perception_rviz_panel");
+  onTopicChanged();
+  status_label_->setText("Status: Connected");
 }
 
 void BevPanel::onTopicChanged()
 {
-  // Note: In a real implementation, re-subscribe to the topic here
-  // auto topic = bev_topic_property_->getString().toStdString();
-  // if (bev_sub_) {
-  //   bev_sub_.reset();
-  // }
-  // auto callback = [this](const bev_perception_fusion::msg::BevPerceptionOutput::SharedPtr msg) {
-  //   onBevObjects(msg);
-  // };
-  // rclcpp::QoS qos_profile = rclcpp::SensorDataQoS();
-  // bev_sub_ = node_->create_subscription<bev_perception_fusion::msg::BevPerceptionOutput>(
-  //   topic, qos_profile, callback);
+  // Re-subscribe to topic
+  auto topic = bev_topic_property_->getString().toStdString();
+
+  if (bev_sub_) {
+    bev_sub_.reset();
+  }
+
+  auto callback = [this](const std::shared_ptr<bev_perception_fusion::msg::BevPerceptionOutput> msg) {
+    onBevObjects(msg);
+  };
+
+  rclcpp::QoS qos_profile = rclcpp::SensorDataQoS();
+  bev_sub_ = node_->create_subscription<bev_perception_fusion::msg::BevPerceptionOutput>(
+    topic, qos_profile, callback);
 }
 
 void BevPanel::onBevObjects(const std::shared_ptr<bev_perception_fusion::msg::BevPerceptionOutput> msg)
 {
-  // Note: In a real implementation, store the detections and update the UI
-  // current_detections_ = msg->objects;
-  // current_mode_ = msg->performance_mode;
-  // QTimer::singleShot(0, this, &BevPanel::updateDetectionTable);
+  // Store detections (copy objects)
+  current_detections_.clear();
+  for (const auto & obj : msg->objects) {
+    auto new_obj = std::make_shared<bev_perception_fusion::msg::BevObject>(obj);
+    current_detections_.push_back(new_obj);
+  }
+  current_mode_ = msg->performance_mode;
+
+  // Update UI in main thread
+  QTimer::singleShot(0, this, &BevPanel::updateDetectionTable);
 }
 
 void BevPanel::updateDetectionTable()
 {
-  // Note: In a real implementation, update the table widget here
-  // detection_table_->setRowCount(current_detections_.size());
-  // for (size_t row = 0; row < current_detections_.size(); ++row) {
-  //   const auto & det = current_detections_[row];
-  //   auto id_item = new QTableWidgetItem(QString::number(det.id));
-  //   detection_table_->setItem(row, 0, id_item);
-  //   // ... update other columns
-  // }
+  detection_table_->setRowCount(static_cast<int>(current_detections_.size()));
+
+  for (size_t row = 0; row < current_detections_.size(); ++row) {
+    const auto & det = current_detections_[row];
+
+    auto id_item = new QTableWidgetItem(QString::number(det->id));
+    detection_table_->setItem(static_cast<int>(row), 0, id_item);
+
+    auto type_item = new QTableWidgetItem(QString::fromStdString(det->classification_label));
+    detection_table_->setItem(static_cast<int>(row), 1, type_item);
+
+    auto conf_item = new QTableWidgetItem(QString::number(det->confidence, 'f', 2));
+    detection_table_->setItem(static_cast<int>(row), 2, conf_item);
+
+    double distance = std::sqrt(det->x * det->x + det->y * det->y);
+    auto dist_item = new QTableWidgetItem(QString::number(distance, 'f', 1) + "m");
+    detection_table_->setItem(static_cast<int>(row), 3, dist_item);
+  }
+
+  status_label_->setText(
+    QString("Status: %1 mode | %2 detections")
+    .arg(QString::fromStdString(current_mode_))
+    .arg(static_cast<int>(current_detections_.size()))
+  );
 }
 
-void BevPanel::onModeChanged(const QString & mode)
+void BevPanel::onModeChanged()
 {
-  current_mode_ = mode.toStdString();
+  current_mode_ = mode_property_->getString().toStdString();
 }
 
 void BevPanel::onRefreshClicked()
@@ -184,6 +203,5 @@ void BevPanel::save(rviz_common::Config config) const
 
 }  // namespace bev_perception_rviz
 
-// Note: In a real implementation, export the plugin class
-// #include <pluginlib/class_list_macros.hpp>
-// PLUGINLIB_EXPORT_CLASS(bev_perception_rviz::BevPanel, rviz_common::Panel)
+#include <pluginlib/class_list_macros.hpp>
+PLUGINLIB_EXPORT_CLASS(bev_perception_rviz::BevPanel, rviz_common::Panel)
