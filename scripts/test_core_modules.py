@@ -20,7 +20,7 @@ def test_config_manager():
     print("=" * 60)
 
     try:
-        from bev_perception_gui.bev_perception_core import BevPerceptionConfig
+        from bev_perception_gui.bev_perception_core.config_manager import BevPerceptionConfig
 
         config = BevPerceptionConfig()
         print(f"✓ 默认配置加载成功")
@@ -57,7 +57,7 @@ def test_data_processor():
 
     try:
         import numpy as np
-        from bev_perception_gui.bev_perception_core import BevDataProcessor
+        from bev_perception_gui.bev_perception_core.data_processor import BevDataProcessor
 
         # 测试BEV投影
         points = np.random.rand(100, 3) * 100 - 50  # -50到50米范围
@@ -158,12 +158,10 @@ def test_pyqt_widgets():
             app = QApplication(sys.argv)
 
         # 测试组件导入
-        from bev_perception_gui.bev_perception_core import BevPerceptionConfig
-        from bev_perception_gui.bev_perception_qt.widgets import (
-            BevViewWidget,
-            SensorPanel,
-            DetectionList
-        )
+        from bev_perception_gui.bev_perception_core.config_manager import BevPerceptionConfig
+        from bev_perception_gui.bev_perception_qt.widgets.bev_view_widget import BevViewWidget
+        from bev_perception_gui.bev_perception_qt.widgets.sensor_panel import SensorPanel
+        from bev_perception_gui.bev_perception_qt.widgets.detection_list import DetectionList
 
         config = BevPerceptionConfig()
 

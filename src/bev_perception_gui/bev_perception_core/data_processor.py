@@ -2,10 +2,15 @@
 Data Processor - BEV data processing utilities.
 """
 
-from typing import List, Tuple, Optional
+from typing import List, Tuple, Optional, Any
 import numpy as np
 
-from bev_perception_fusion.msg import BevObject
+try:
+    from bev_perception_fusion.msg import BevObject
+    HAS_ROS_MSGS = True
+except ImportError:
+    HAS_ROS_MSGS = False
+    BevObject = Any
 
 
 class BevDataProcessor:
