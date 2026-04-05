@@ -33,7 +33,7 @@ class BevPanel : public rviz_common::Panel
 
 public:
   explicit BevPanel(QWidget * parent = nullptr);
-  virtual ~BevPanel();
+  ~BevPanel() override = default;
 
   virtual void onInitialize() override;
   virtual void load(const rviz_common::Config & config) override;
@@ -49,6 +49,10 @@ private:
   void connectROS();
   void updateDetectionTable();
   void onBevObjects(const std::shared_ptr<bev_perception_fusion::msg::BevPerceptionOutput> msg);
+  bool detectionsEqual(const std::vector<std::shared_ptr<bev_perception_fusion::msg::BevObject>> & dets1,
+                        const std::vector<std::shared_ptr<bev_perception_fusion::msg::BevObject>> & dets2) const;
+  bool detectionsEqual(const std::vector<std::shared_ptr<bev_perception_fusion::msg::BevObject>> & dets1,
+                        const std::vector<bev_perception_fusion::msg::BevObject> & dets2) const;
 
   // ROS 2 node
   rclcpp::Node::SharedPtr node_;
@@ -62,8 +66,8 @@ private:
   QLabel * status_label_;
 
   // Stored data
+  std::shared_ptr<bev_perception_fusion::msg::BevPerceptionOutput const> last_output_;
   std::vector<std::shared_ptr<bev_perception_fusion::msg::BevObject>> current_detections_;
-  std::string current_mode_;
 };
 
 }  // namespace bev_perception_rviz

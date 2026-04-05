@@ -21,12 +21,7 @@ namespace bev_perception_rviz
 {
 
 BevPanel::BevPanel(QWidget * parent)
-: rviz_common::Panel(parent),
-  current_mode_("balanced")
-{
-}
-
-BevPanel::~BevPanel()
+: rviz_common::Panel(parent)
 {
 }
 
@@ -137,13 +132,33 @@ void BevPanel::onTopicChanged()
 
 void BevPanel::onBevObjects(const std::shared_ptr<bev_perception_fusion::msg::BevPerceptionOutput> msg)
 {
-  // Store detections (copy objects)
+  // Check if data has actually changed
+  bool has_changes = false;
+
+  if (!last_output_) {
+    has_changes = true;
+  } else {
+    // Check if performance mode changed
+    if (last_output_->performance_mode != msg->performance_mode) {
+      has_changes = true;
+    }
+    // Check if detections changed
+    else if (!detectionsEqual(current_detections_, msg->objects)) {
+      has_changes = true;
+    }
+  }
+
+  if (!has_changes) {
+    return;
+  }
+
+  // Store reference to message and copy objects for display
+  last_output_ = msg;
   current_detections_.clear();
   for (const auto & obj : msg->objects) {
     auto new_obj = std::make_shared<bev_perception_fusion::msg::BevObject>(obj);
     current_detections_.push_back(new_obj);
   }
-  current_mode_ = msg->performance_mode;
 
   // Update UI in main thread
   QTimer::singleShot(0, this, &BevPanel::updateDetectionTable);
@@ -170,16 +185,61 @@ void BevPanel::updateDetectionTable()
     detection_table_->setItem(static_cast<int>(row), 3, dist_item);
   }
 
+  std::string mode = last_output_ ? last_output_->performance_mode : "balanced";
   status_label_->setText(
     QString("Status: %1 mode | %2 detections")
-    .arg(QString::fromStdString(current_mode_))
+    .arg(QString::fromStdString(mode))
     .arg(static_cast<int>(current_detections_.size()))
   );
 }
 
+bool BevPanel::detectionsEqual(
+  const std::vector<std::shared_ptr<bev_perception_fusion::msg::BevObject>> & dets1,
+  const std::vector<std::shared_ptr<bev_perception_fusion::msg::BevObject>> & dets2) const
+{
+  if (dets1.size() != dets2.size()) {
+    return false;
+  }
+
+  for (size_t i = 0; i < dets1.size(); ++i) {
+    const auto & d1 = dets1[i];
+    const auto & d2 = dets2[i];
+    if (d1->id != d2->id ||
+        d1->confidence != d2->confidence ||
+        d1->classification_label != d2->classification_label ||
+        d1->x != d2->x ||
+        d1->y != d2->y) {
+      return false;
+    }
+  }
+  return true;
+}
+
+bool BevPanel::detectionsEqual(
+  const std::vector<std::shared_ptr<bev_perception_fusion::msg::BevObject>> & dets1,
+  const std::vector<bev_perception_fusion::msg::BevObject> & dets2) const
+{
+  if (dets1.size() != dets2.size()) {
+    return false;
+  }
+
+  for (size_t i = 0; i < dets1.size(); ++i) {
+    const auto & d1 = dets1[i];
+    const auto & d2 = dets2[i];
+    if (d1->id != d2.id ||
+        d1->confidence != d2.confidence ||
+        d1->classification_label != d2.classification_label ||
+        d1->x != d2.x ||
+        d1->y != d2.y) {
+      return false;
+    }
+  }
+  return true;
+}
+
 void BevPanel::onModeChanged()
 {
-  current_mode_ = mode_property_->getString().toStdString();
+  // Mode property is only for UI display; actual mode comes from ROS messages
 }
 
 void BevPanel::onRefreshClicked()
@@ -202,6 +262,3 @@ void BevPanel::save(rviz_common::Config config) const
 }
 
 }  // namespace bev_perception_rviz
-
-#include <pluginlib/class_list_macros.hpp>
-PLUGINLIB_EXPORT_CLASS(bev_perception_rviz::BevPanel, rviz_common::Panel)
