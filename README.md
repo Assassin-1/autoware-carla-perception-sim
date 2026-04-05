@@ -39,6 +39,7 @@ autoware-carla-perception-sim/
 │   └── test_core_modules.py          # 核心模块测试
 │
 ├── docs/                              # 文档
+│   ├── BUILD.md                       # 编译指南
 │   ├── TESTING.md                     # 测试指南
 │   └── 2026-04-04-bev-perception-fusion-design.md
 │
@@ -62,11 +63,25 @@ sudo apt install ros-humble-rclpy ros-humble-std-msgs \
 ### 2. 编译项目
 
 ```bash
-# 在Autoware工作空间中编译
+# 方式1: 在Autoware工作空间中编译（推荐）
+cd ~/autoware/src
+ln -sf ~/autoware-carla-perception-sim/src/bev_perception_fusion .
+ln -sf ~/autoware-carla-perception-sim/src/carla_sensor_extension .
+ln -sf ~/autoware-carla-perception-sim/src/bev_perception_gui .
 cd ~/autoware
 colcon build --packages-select bev_perception_fusion carla_sensor_extension bev_perception_gui
 source install/setup.bash
+
+# 方式2: 创建独立工作空间
+mkdir -p ~/bev_ws/src
+cd ~/bev_ws/src
+ln -sf ~/autoware-carla-perception-sim/src/* .
+cd ~/bev_ws
+colcon build --symlink-install
+source install/setup.bash
 ```
+
+详细编译说明请参考 [docs/BUILD.md](docs/BUILD.md)。
 
 ### 3. 运行测试
 
