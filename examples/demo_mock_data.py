@@ -131,6 +131,7 @@ class MockDataDemoWindow(QMainWindow):
     def _create_ui(self):
         """创建UI"""
         central = QWidget()
+        central.setStyleSheet("background-color: #1e1e2e;")
         self.setCentralWidget(central)
         main_layout = QHBoxLayout(central)
 
@@ -140,14 +141,18 @@ class MockDataDemoWindow(QMainWindow):
 
         # 右侧：控制面板
         control_panel = QWidget()
+        control_panel.setStyleSheet("background-color: #1e1e2e;")
         control_layout = QVBoxLayout(control_panel)
         main_layout.addWidget(control_panel, stretch=1)
 
         # 状态组
         status_group = QGroupBox("状态")
+        status_group.setStyleSheet("QGroupBox { color: #cdd6f4; font-weight: bold; border: 2px solid #45475a; border-radius: 8px; margin-top: 10px; padding-top: 10px; } QGroupBox::title { subcontrol-origin: margin; left: 10px; padding: 0 5px; }")
         status_layout = QVBoxLayout()
         self.mode_label = QLabel(f"模式: {self.mode}")
+        self.mode_label.setStyleSheet("color: #cdd6f4;")
         self.count_label = QLabel(f"检测数: {self.num_objects}")
+        self.count_label.setStyleSheet("color: #cdd6f4;")
         status_layout.addWidget(self.mode_label)
         status_layout.addWidget(self.count_label)
         status_group.setLayout(status_layout)
@@ -155,10 +160,13 @@ class MockDataDemoWindow(QMainWindow):
 
         # 控制组
         control_group = QGroupBox("控制")
+        control_group.setStyleSheet("QGroupBox { color: #cdd6f4; font-weight: bold; border: 2px solid #45475a; border-radius: 8px; margin-top: 10px; padding-top: 10px; } QGroupBox::title { subcontrol-origin: margin; left: 10px; padding: 0 5px; }")
         control_layout_inner = QVBoxLayout()
 
         # 物体数量滑块
-        control_layout_inner.addWidget(QLabel("物体数量:"))
+        count_label = QLabel("物体数量:")
+        count_label.setStyleSheet("color: #cdd6f4;")
+        control_layout_inner.addWidget(count_label)
         self.count_slider = QSlider(Qt.Horizontal)
         self.count_slider.setMinimum(1)
         self.count_slider.setMaximum(50)
@@ -168,11 +176,13 @@ class MockDataDemoWindow(QMainWindow):
 
         # 播放/暂停按钮
         self.play_button = QPushButton("暂停")
+        self.play_button.setStyleSheet("QPushButton { background-color: #89b4fa; color: #1e1e2e; border: none; padding: 8px 16px; border-radius: 4px; font-weight: bold; } QPushButton:hover { background-color: #b4befe; }")
         self.play_button.clicked.connect(self._toggle_play)
         control_layout_inner.addWidget(self.play_button)
 
         # 刷新按钮
         refresh_button = QPushButton("刷新数据")
+        refresh_button.setStyleSheet("QPushButton { background-color: #89b4fa; color: #1e1e2e; border: none; padding: 8px 16px; border-radius: 4px; font-weight: bold; } QPushButton:hover { background-color: #b4befe; }")
         refresh_button.clicked.connect(self._update_data)
         control_layout_inner.addWidget(refresh_button)
 
