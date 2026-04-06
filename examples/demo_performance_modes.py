@@ -31,7 +31,7 @@ from PyQt5.QtCore import Qt, QTimer
 
 # 导入模拟数据生成器
 sys.path.insert(0, str(project_root))
-from tests.mock_data import BevPerceptionMockData
+from tests.mock_data import MockDataGenerator
 
 
 # 性能模式配置
@@ -65,7 +65,7 @@ class PerformanceModeDemoWindow(QMainWindow):
 
     def __init__(self, initial_mode="balanced"):
         super().__init__()
-        self.mock_data = BevPerceptionMockData()
+        self.mock_data = MockDataGenerator()
         self.current_mode = initial_mode
         self.frame_count = 0
         self.start_time = time.time()
@@ -183,7 +183,7 @@ class PerformanceModeDemoWindow(QMainWindow):
         if self.frame_count % 30 == 0:
             output = self.mock_data.generate_output(
                 num_objects=10,
-                mode=self.current_mode
+                performance_mode=self.current_mode
             )
             self._log(f"处理帧 #{self.frame_count}, 检测到 {len(output.objects)} 个物体")
 

@@ -30,7 +30,7 @@ from PyQt5.QtGui import QPainter, QColor, QPen, QFont
 
 # 导入模拟数据生成器
 sys.path.insert(0, str(project_root))
-from tests.mock_data import BevPerceptionMockData
+from tests.mock_data import MockDataGenerator
 
 
 class BevVisualizationWidget(QWidget):
@@ -115,7 +115,7 @@ class MockDataDemoWindow(QMainWindow):
 
     def __init__(self, num_objects=10, mode="balanced"):
         super().__init__()
-        self.mock_data = BevPerceptionMockData()
+        self.mock_data = MockDataGenerator()
         self.num_objects = num_objects
         self.mode = mode
         self.timer = QTimer()
@@ -189,7 +189,7 @@ class MockDataDemoWindow(QMainWindow):
         """更新数据"""
         output = self.mock_data.generate_output(
             num_objects=self.num_objects,
-            mode=self.mode
+            performance_mode=self.mode
         )
         self.bev_view.set_detections(output.objects)
         self.count_label.setText(f"检测数: {len(output.objects)}")

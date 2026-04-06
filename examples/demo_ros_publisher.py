@@ -84,7 +84,7 @@ if HAS_ROS:
             self.frame_count += 1
             output = self.mock_data.generate_output(
                 num_objects=10,
-                mode=self.mode
+                performance_mode=self.mode
             )
 
             if HAS_MSGS:
