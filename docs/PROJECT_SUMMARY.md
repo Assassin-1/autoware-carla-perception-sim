@@ -86,14 +86,25 @@ autoware-carla-perception-sim/
 
 | 提交 | 说明 |
 |-----|------|
+| `797ff6f` | docs(cheatsheet): 添加快速参考卡片 |
+| `d1399f3` | docs(summary): 添加项目完成总结文档 |
 | `1e82900` | docs(readme): 更新主README添加示例和Docker说明 |
 | `185a8b3` | docs(docker): 添加Docker容器启动配置和文档 |
 | `3058e6a` | style(examples): 将demo_quickstart.py文字颜色改为黑色 |
 | `2d39b5f` | fix(examples): 修复示例程序的结构和语法问题 |
 | `fca0674` | feat(examples): 添加完整示例与演示 |
 | `0cfafcf` | feat(examples): 添加demo_quickstart.py快速入门演示 |
+| `986920c` | feat(examples): 创建examples目录结构和README |
+| `0ae5aca` | docs: 添加示例与演示设计文档 |
 | `1527687` | refactor: 优化RViz2插件代码质量和性能 |
 | `50f61b` | feat(gui): 添加完整RViz2插件包 |
+| `696ad7b` | test: 添加集成测试框架 |
+| `36c830d` | perf: 添加UI变更检测优化 |
+| `a905fd6` | feat(gui): 添加RViz2插件框架 |
+| `f5377d5` | refactor: 代码质量优化 |
+| `e68144e` | docs: 添加编译指南文档 |
+| `5c9c695` | fix: 使ROS消息依赖可选以支持独立测试 |
+| `72b99fb` | docs: 添加项目文档和测试指南 |
 | `db1d137` | feat(gui): 添加PyQt独立应用前端 |
 | `ec19e4b` | feat(gui): 添加GUI共享核心库 |
 | `ca2930c` | feat: 添加CARLA传感器扩展包（雷达支持） |
@@ -165,6 +176,7 @@ ros2 run bev_perception_gui run_gui.py
 | [BUILD.md](BUILD.md) | 编译指南 |
 | [TESTING.md](TESTING.md) | 测试指南 |
 | [docker-start-guide.md](docker-start-guide.md) | Docker启动指南 |
+| [QUICK_REFERENCE.md](QUICK_REFERENCE.md) | 快速参考卡 |
 | [2026-04-04-bev-perception-fusion-design.md](2026-04-04-bev-perception-fusion-design.md) | 设计文档 |
 | [PROJECT_SUMMARY.md](PROJECT_SUMMARY.md) | 项目总结（本文档） |
 
