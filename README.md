@@ -38,11 +38,25 @@ autoware-carla-perception-sim/
 │   ├── start_carla_host.sh           # 宿主机CARLA启动
 │   └── test_core_modules.py          # 核心模块测试
 │
+├── examples/                          # 示例与演示
+│   ├── demo_quickstart.py            # 快速入门演示
+│   ├── demo_mock_data.py             # 模拟数据可视化
+│   ├── demo_gui_themes.py            # 主题切换演示
+│   ├── demo_performance_modes.py     # 性能模式切换
+│   ├── demo_ros_publisher.py         # ROS 2话题发布
+│   ├── demo_ros_subscriber.py        # ROS 2话题订阅
+│   ├── demo_full_pipeline.sh         # 完整流水线脚本
+│   ├── launch/                        # ROS 2 Launch文件
+│   └── docs/                          # 示例文档
+│
 ├── docs/                              # 文档
 │   ├── BUILD.md                       # 编译指南
 │   ├── TESTING.md                     # 测试指南
+│   ├── docker-start-guide.md          # Docker启动指南
 │   └── 2026-04-04-bev-perception-fusion-design.md
 │
+├── docker-compose.yml                 # Docker Compose配置
+├── start-container.sh                 # Docker容器启动脚本
 └── requirements.txt                   # Python依赖
 ```
 
@@ -101,7 +115,25 @@ ros2 run bev_perception_gui run_gui.py
 ros2 launch bev_perception_gui gui.launch.py
 ```
 
-### 5. 启动性能模式管理
+### 5. 运行示例程序（无需ROS）
+
+```bash
+cd ~/autoware-carla-perception-sim
+
+# 快速入门
+python examples/demo_quickstart.py
+
+# 模拟数据可视化
+python examples/demo_mock_data.py --num-objects 15 --mode balanced
+
+# 性能模式切换
+python examples/demo_performance_modes.py --initial-mode speed
+
+# GUI主题切换
+python examples/demo_gui_themes.py
+```
+
+### 6. 启动性能模式管理
 
 ```bash
 # 启动性能模式管理器
@@ -113,6 +145,25 @@ ros2 param set /performance_mode_manager mode balanced
 ros2 param set /performance_mode_manager mode speed
 ```
 
+### 7. Docker容器运行
+
+```bash
+cd ~/autoware-carla-perception-sim
+
+# 方式一：使用启动脚本
+./start-container.sh
+
+# 方式二：使用docker-compose
+docker-compose up -d
+docker-compose exec bev-perception-dev bash
+
+# 在容器内运行示例
+cd /workspace
+python3 examples/demo_mock_data.py
+```
+
+详细Docker使用说明请参考 [docs/docker-start-guide.md](docs/docker-start-guide.md)。
+
 ## 测试指南
 
 详细测试说明请参考 [docs/TESTING.md](docs/TESTING.md)。
@@ -123,6 +174,11 @@ ros2 param set /performance_mode_manager mode speed
 
 ## Git提交记录
 
+- `185a8b3` - docs(docker): 添加Docker容器启动配置和文档
+- `3058e6a` - style(examples): 将demo_quickstart.py文字颜色改为黑色
+- `2d39b5f` - fix(examples): 修复示例程序的结构和语法问题
+- `fca0674` - feat(examples): 添加完整示例与演示
+- `0cfafcf` - feat(examples): 添加demo_quickstart.py快速入门演示
 - `db1d137` - feat(gui): 添加PyQt独立应用前端
 - `ec19e4b` - feat(gui): 添加GUI共享核心库
 - `ca2930c` - feat: 添加CARLA传感器扩展包（雷达支持）
