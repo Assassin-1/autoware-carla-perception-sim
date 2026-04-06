@@ -180,6 +180,9 @@ python3 examples/demo_mock_data.py
 
 ## Git提交记录
 
+- `797ff6f` - docs(cheatsheet): 添加快速参考卡片
+- `d1399f3` - docs(summary): 添加项目完成总结文档
+- `1e82900` - docs(readme): 更新主README添加示例和Docker说明
 - `185a8b3` - docs(docker): 添加Docker容器启动配置和文档
 - `3058e6a` - style(examples): 将demo_quickstart.py文字颜色改为黑色
 - `2d39b5f` - fix(examples): 修复示例程序的结构和语法问题
