@@ -34,13 +34,14 @@ class QuickStartWindow(QMainWindow):
     def _create_ui(self):
         """创建UI"""
         central = QWidget()
+        central.setStyleSheet("background-color: #1e1e2e;")
         self.setCentralWidget(central)
         layout = QVBoxLayout(central)
 
         # 标题
         title = QLabel("BEV多传感器融合感知模块")
         title.setAlignment(Qt.AlignCenter)
-        title.setStyleSheet("font-size: 24px; font-weight: bold; margin: 20px; color: black;")
+        title.setStyleSheet("font-size: 24px; font-weight: bold; margin: 20px; color: #cdd6f4;")
         layout.addWidget(title)
 
         # 功能列表
@@ -51,19 +52,19 @@ class QuickStartWindow(QMainWindow):
             "  • 双输出格式 (Autoware标准 + BEV格式)\n"
             "  • 双GUI方案 (PyQt独立应用 + RViz2插件)\n"
         )
-        features.setStyleSheet("font-size: 14px; padding: 20px; background: #f0f0f0; border-radius: 8px; color: black;")
+        features.setStyleSheet("font-size: 14px; padding: 20px; background: #313244; border-radius: 8px; color: #cdd6f4;")
         layout.addWidget(features)
 
         # 按钮
         btn = QPushButton("查看更多演示")
-        btn.setStyleSheet("padding: 10px; font-size: 14px;")
+        btn.setStyleSheet("QPushButton { background-color: #89b4fa; color: #1e1e2e; border: none; padding: 10px 16px; border-radius: 4px; font-weight: bold; font-size: 14px; } QPushButton:hover { background-color: #b4befe; }")
         btn.clicked.connect(self._on_button_click)
         layout.addWidget(btn)
 
         # 底部说明
         footer = QLabel("查看 examples/ 目录获取更多演示")
         footer.setAlignment(Qt.AlignCenter)
-        footer.setStyleSheet("color: black; margin-top: 20px;")
+        footer.setStyleSheet("color: #cdd6f4; margin-top: 20px;")
         layout.addWidget(footer)
 
         layout.addStretch()

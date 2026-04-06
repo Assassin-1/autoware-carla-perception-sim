@@ -70,24 +70,25 @@ class PerformanceModeDemoWindow(QMainWindow):
         self.frame_count = 0
         self.start_time = time.time()
 
+        # 先创建定时器
+        self.timer = QTimer()
+        self.timer.timeout.connect(self._simulate_frame)
+
         self._create_ui()
         self.setWindowTitle("BEV感知 - 性能模式演示")
         self.setMinimumSize(700, 550)
         self._apply_mode(initial_mode)
 
-        # 模拟运行定时器
-        self.timer = QTimer()
-        self.timer.timeout.connect(self._simulate_frame)
-        self.timer.start(MODE_CONFIGS[initial_mode]["latency_ms"])
-
     def _create_ui(self):
         """创建UI"""
         central = QWidget()
+        central.setStyleSheet("background-color: #1e1e2e;")
         self.setCentralWidget(central)
         main_layout = QVBoxLayout(central)
 
         # 模式选择组
         mode_group = QGroupBox("性能模式选择")
+        mode_group.setStyleSheet("QGroupBox { color: #cdd6f4; font-weight: bold; border: 2px solid #45475a; border-radius: 8px; margin-top: 10px; padding-top: 10px; } QGroupBox::title { subcontrol-origin: margin; left: 10px; padding: 0 5px; }")
         mode_layout = QVBoxLayout()
 
         self.mode_button_group = QButtonGroup()
@@ -105,16 +106,20 @@ class PerformanceModeDemoWindow(QMainWindow):
 
         # 信息面板
         info_group = QGroupBox("模式信息")
+        info_group.setStyleSheet("QGroupBox { color: #cdd6f4; font-weight: bold; border: 2px solid #45475a; border-radius: 8px; margin-top: 10px; padding-top: 10px; } QGroupBox::title { subcontrol-origin: margin; left: 10px; padding: 0 5px; }")
         info_layout = QVBoxLayout()
         self.mode_description = QLabel()
+        self.mode_description.setStyleSheet("color: #cdd6f4;")
         self.mode_description.setWordWrap(True)
         info_layout.addWidget(self.mode_description)
 
         # 指标显示
         metrics_layout = QHBoxLayout()
         self.latency_label = QLabel()
+        self.latency_label.setStyleSheet("color: #cdd6f4;")
         metrics_layout.addWidget(self.latency_label)
         self.fps_label = QLabel()
+        self.fps_label.setStyleSheet("color: #cdd6f4;")
         metrics_layout.addWidget(self.fps_label)
         info_layout.addLayout(metrics_layout)
 
@@ -123,17 +128,21 @@ class PerformanceModeDemoWindow(QMainWindow):
 
         # 质量指示器
         quality_group = QGroupBox("检测质量")
+        quality_group.setStyleSheet("QGroupBox { color: #cdd6f4; font-weight: bold; border: 2px solid #45475a; border-radius: 8px; margin-top: 10px; padding-top: 10px; } QGroupBox::title { subcontrol-origin: margin; left: 10px; padding: 0 5px; }")
         quality_layout = QVBoxLayout()
         self.quality_bar = QProgressBar()
         self.quality_bar.setRange(0, 100)
+        self.quality_bar.setStyleSheet("QProgressBar { border: 2px solid #45475a; border-radius: 5px; text-align: center; background-color: #313244; } QProgressBar::chunk { background-color: #89b4fa; border-radius: 3px; }")
         quality_layout.addWidget(self.quality_bar)
         quality_group.setLayout(quality_layout)
         main_layout.addWidget(quality_group)
 
         # 日志输出
         log_group = QGroupBox("运行日志")
+        log_group.setStyleSheet("QGroupBox { color: #cdd6f4; font-weight: bold; border: 2px solid #45475a; border-radius: 8px; margin-top: 10px; padding-top: 10px; } QGroupBox::title { subcontrol-origin: margin; left: 10px; padding: 0 5px; }")
         log_layout = QVBoxLayout()
         self.log_output = QTextEdit()
+        self.log_output.setStyleSheet("QTextEdit { background-color: #313244; color: #cdd6f4; border: 1px solid #45475a; border-radius: 4px; }")
         self.log_output.setReadOnly(True)
         self.log_output.setMaximumHeight(150)
         log_layout.addWidget(self.log_output)
@@ -144,6 +153,7 @@ class PerformanceModeDemoWindow(QMainWindow):
         button_layout = QHBoxLayout()
         button_layout.addStretch()
         clear_log_btn = QPushButton("清除日志")
+        clear_log_btn.setStyleSheet("QPushButton { background-color: #89b4fa; color: #1e1e2e; border: none; padding: 8px 16px; border-radius: 4px; font-weight: bold; } QPushButton:hover { background-color: #b4befe; }")
         clear_log_btn.clicked.connect(self._clear_log)
         button_layout.addWidget(clear_log_btn)
         main_layout.addLayout(button_layout)
