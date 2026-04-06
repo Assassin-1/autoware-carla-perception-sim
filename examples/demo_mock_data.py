@@ -40,7 +40,7 @@ class BevVisualizationWidget(QWidget):
         super().__init__()
         self.setMinimumSize(400, 400)
         self.detections = []
-        self.setStyleSheet("background-color: #1a1a2e;")
+        self.setStyleSheet("background-color: #0f0f1a;")
 
     def set_detections(self, detections):
         """设置检测结果"""
@@ -66,7 +66,7 @@ class BevVisualizationWidget(QWidget):
             painter.drawLine(0, y, w, y)
 
         # 绘制坐标轴
-        painter.setPen(QPen(QColor(100, 100, 150), 2))
+        painter.setPen(QPen(QColor(200, 200, 220), 2))
         painter.drawLine(center_x, 0, center_x, h)
         painter.drawLine(0, center_y, w, center_y)
 
