@@ -223,6 +223,26 @@ def main():
     args = parser.parse_args()
 
     app = QApplication(sys.argv)
+
+    # 设置中文字体支持 - 多种字体回退
+    from PyQt5.QtGui import QFont
+    font = QFont()
+    font.setPointSize(10)
+    # 尝试多种中文字体，确保兼容性
+    font_families = [
+        "Noto Sans CJK SC",
+        "WenQuanYi Micro Hei",
+        "Microsoft YaHei",
+        "SimHei",
+        "AR PL UKai CN",
+        "DejaVu Sans",
+    ]
+    for family in font_families:
+        font.setFamily(family)
+        if font.exactMatch():
+            break
+    app.setFont(font)
+
     window = PerformanceModeDemoWindow(initial_mode=args.initial_mode)
     window.show()
 
