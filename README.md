@@ -170,6 +170,10 @@ python3 examples/demo_mock_data.py
 
 详细测试说明请参考 [docs/TESTING.md](docs/TESTING.md)。
 
+## CARLA与Autoware联合仿真
+
+详细的CARLA与Autoware联合环境感知仿真指南请参考 [docs/CARLA_AUTOWARE_INTEGRATION.md](docs/CARLA_AUTOWARE_INTEGRATION.md)。
+
 ## 设计文档
 
 完整设计方案请参考 [docs/2026-04-04-bev-perception-fusion-design.md](docs/2026-04-04-bev-perception-fusion-design.md)。
