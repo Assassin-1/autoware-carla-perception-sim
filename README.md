@@ -170,6 +170,10 @@ python3 examples/demo_mock_data.py
 
 详细测试说明请参考 [docs/TESTING.md](docs/TESTING.md)。
 
+## 模块概述
+
+感知模块的基础介绍、作用、属性与使用方法请参考 [docs/MODULE_OVERVIEW.md](docs/MODULE_OVERVIEW.md)。
+
 ## CARLA与Autoware联合仿真
 
 详细的CARLA与Autoware联合环境感知仿真指南请参考 [docs/CARLA_AUTOWARE_INTEGRATION.md](docs/CARLA_AUTOWARE_INTEGRATION.md)。
