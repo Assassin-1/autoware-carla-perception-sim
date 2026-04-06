@@ -17,9 +17,9 @@
 cd ~/autoware/src
 
 # 创建符号链接
-ln -sf ~/autoware-carla-perception-sim/src/bev_perception_fusion .
-ln -sf ~/autoware-carla-perception-sim/src/carla_sensor_extension .
-ln -sf ~/autoware-carla-perception-sim/src/bev_perception_gui .
+ln -sf /path/to/autoware-carla-perception-sim/src/bev_perception_fusion .
+ln -sf /path/to/autoware-carla-perception-sim/src/carla_sensor_extension .
+ln -sf /path/to/autoware-carla-perception-sim/src/bev_perception_gui .
 ```
 
 ### 1.2 安装依赖
@@ -31,7 +31,7 @@ cd ~/autoware
 rosdep install -y --from-paths src --ignore-src --rosdistro $ROS_DISTRO
 
 # 安装Python依赖
-pip3 install -r ~/autoware-carla-perception-sim/requirements.txt
+pip3 install -r /path/to/autoware-carla-perception-sim/requirements.txt
 ```
 
 ### 1.3 编译
@@ -62,7 +62,7 @@ mkdir -p ~/bev_ws/src
 cd ~/bev_ws/src
 
 # 链接包
-ln -sf ~/autoware-carla-perception-sim/src/* .
+ln -sf /path/to/autoware-carla-perception-sim/src/* .
 ```
 
 ### 2.2 安装依赖
@@ -74,7 +74,7 @@ cd ~/bev_ws
 rosdep install -y --from-paths src --ignore-src --rosdistro humble
 
 # 安装Python依赖
-pip3 install -r ~/autoware-carla-perception-sim/requirements.txt
+pip3 install -r /path/to/autoware-carla-perception-sim/requirements.txt
 ```
 
 ### 2.3 编译

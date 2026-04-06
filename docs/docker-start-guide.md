@@ -13,7 +13,7 @@
 ### 方式一：使用启动脚本（推荐）
 
 ```bash
-cd /home/ryan/autoware-carla-perception-sim
+cd /path/to/autoware-carla-perception-sim
 
 # 给脚本添加执行权限
 chmod +x start-container.sh
@@ -25,7 +25,7 @@ chmod +x start-container.sh
 ### 方式二：使用docker-compose
 
 ```bash
-cd /home/ryan/autoware-carla-perception-sim
+cd /path/to/autoware-carla-perception-sim
 
 # 启动容器（后台运行）
 docker-compose up -d
@@ -40,7 +40,7 @@ docker-compose down
 ### 方式三：使用docker run命令
 
 ```bash
-cd /home/ryan/autoware-carla-perception-sim
+cd /path/to/autoware-carla-perception-sim
 
 # 授权X11（用于GUI显示）
 xhost +local:docker

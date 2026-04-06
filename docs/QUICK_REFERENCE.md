@@ -4,7 +4,7 @@
 
 ### 无需ROS - 运行示例
 ```bash
-cd ~/autoware-carla-perception-sim
+cd /path/to/autoware-carla-perception-sim
 
 # 快速入门
 python examples/demo_quickstart.py

@@ -79,9 +79,9 @@ sudo apt install ros-humble-rclpy ros-humble-std-msgs \
 ```bash
 # 方式1: 在Autoware工作空间中编译（推荐）
 cd ~/autoware/src
-ln -sf ~/autoware-carla-perception-sim/src/bev_perception_fusion .
-ln -sf ~/autoware-carla-perception-sim/src/carla_sensor_extension .
-ln -sf ~/autoware-carla-perception-sim/src/bev_perception_gui .
+ln -sf /path/to/autoware-carla-perception-sim/src/bev_perception_fusion .
+ln -sf /path/to/autoware-carla-perception-sim/src/carla_sensor_extension .
+ln -sf /path/to/autoware-carla-perception-sim/src/bev_perception_gui .
 cd ~/autoware
 colcon build --packages-select bev_perception_fusion carla_sensor_extension bev_perception_gui
 source install/setup.bash
@@ -89,11 +89,13 @@ source install/setup.bash
 # 方式2: 创建独立工作空间
 mkdir -p ~/bev_ws/src
 cd ~/bev_ws/src
-ln -sf ~/autoware-carla-perception-sim/src/* .
+ln -sf /path/to/autoware-carla-perception-sim/src/* .
 cd ~/bev_ws
 colcon build --symlink-install
 source install/setup.bash
 ```
+
+**注意**: 请将 `/path/to/autoware-carla-perception-sim` 替换为实际的项目路径。
 
 详细编译说明请参考 [docs/BUILD.md](docs/BUILD.md)。
 
@@ -101,7 +103,7 @@ source install/setup.bash
 
 ```bash
 # 快速测试核心模块
-cd ~/autoware-carla-perception-sim
+cd /path/to/autoware-carla-perception-sim
 ./scripts/test_core_modules.py
 ```
 
@@ -118,7 +120,7 @@ ros2 launch bev_perception_gui gui.launch.py
 ### 5. 运行示例程序（无需ROS）
 
 ```bash
-cd ~/autoware-carla-perception-sim
+cd /path/to/autoware-carla-perception-sim
 
 # 快速入门
 python examples/demo_quickstart.py
@@ -148,7 +150,7 @@ ros2 param set /performance_mode_manager mode speed
 ### 7. Docker容器运行
 
 ```bash
-cd ~/autoware-carla-perception-sim
+cd /path/to/autoware-carla-perception-sim
 
 # 方式一：使用启动脚本
 ./start-container.sh

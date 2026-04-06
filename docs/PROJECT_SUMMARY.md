@@ -117,7 +117,7 @@ autoware-carla-perception-sim/
 ### 无需ROS 2
 
 ```bash
-cd /home/ryan/autoware-carla-perception-sim
+cd /path/to/autoware-carla-perception-sim
 
 # 安装依赖
 pip install PyQt5
@@ -130,7 +130,7 @@ python examples/demo_mock_data.py
 ### 使用Docker
 
 ```bash
-cd /home/ryan/autoware-carla-perception-sim
+cd /path/to/autoware-carla-perception-sim
 
 # 启动容器
 ./start-container.sh

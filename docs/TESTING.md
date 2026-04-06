@@ -14,14 +14,14 @@
 ### 快速核心模块测试
 
 ```bash
-cd ~/autoware-carla-perception-sim
+cd /path/to/autoware-carla-perception-sim
 python3 scripts/test_core_modules.py
 ```
 
 ### 集成测试
 
 ```bash
-cd ~/autoware-carla-perception-sim
+cd /path/to/autoware-carla-perception-sim
 python3 tests/test_integration.py
 ```
 
@@ -136,7 +136,7 @@ ros2 param set /performance_mode_manager mode speed
 ```bash
 # 测试PyQt GUI（需要显示）
 source ~/autoware/install/setup.bash
-cd ~/autoware-carla-perception-sim/src/bev_perception_gui
+cd /path/to/autoware-carla-perception-sim/src/bev_perception_gui
 python3 -c "
 from PyQt5.QtWidgets import QApplication
 from bev_perception_qt.widgets.bev_view_widget import BevViewWidget
@@ -176,13 +176,13 @@ ros2 topic echo /perception/object_recognition/output/bev_objects
 
 **方式1: 单机Docker**
 ```bash
-cd ~/autoware-carla-perception-sim
+cd /path/to/autoware-carla-perception-sim
 ./scripts/start_carla_remote.sh
 ```
 
 **方式2: 宿主机CARLA**
 ```bash
-cd ~/autoware-carla-perception-sim
+cd /path/to/autoware-carla-perception-sim
 ./scripts/start_carla_host.sh
 ```
 
@@ -294,7 +294,7 @@ xhost +local:docker  # 如果在Docker中运行
 集成测试不需要ROS 2环境，可以直接运行：
 
 ```bash
-cd ~/autoware-carla-perception-sim
+cd /path/to/autoware-carla-perception-sim
 python3 tests/test_integration.py
 ```
 

@@ -3,6 +3,8 @@ from launch.actions import DeclareLaunchArgument, ExecuteProcess
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
+import os
+
 
 def generate_launch_description():
     # Launch arguments
@@ -25,12 +27,13 @@ def generate_launch_description():
     )
 
     # Mock data publisher (using Python script)
+    # Note: This expects to be run from the examples directory
+    # or the working directory must be set to the examples directory
     mock_publisher = ExecuteProcess(
         cmd=['python3', 'demo_ros_publisher.py',
              '--mode', LaunchConfiguration('mode'),
              '--rate', LaunchConfiguration('rate'),
              '--topic', LaunchConfiguration('topic')],
-        cwd='/home/ryan/autoware-carla-perception-sim/examples',
         output='screen',
         name='mock_publisher'
     )
