@@ -182,6 +182,19 @@ python3 examples/demo_mock_data.py
 
 Docker环境测试结果请参考 [docs/DOCKER_TEST_REPORT.md](docs/DOCKER_TEST_REPORT.md)。
 
+## 部署指南
+
+BEV感知模块部署到Autoware的详细步骤请参考 [docs/DEPLOYMENT_GUIDE.md](docs/DEPLOYMENT_GUIDE.md)。
+
+快速启动命令：
+```bash
+# 启动Autoware Docker容器（含BEV模块挂载）
+./scripts/start-autoware-with-bev.sh
+
+# 容器内部署和编译
+/autoware-carla-perception-sim/scripts/deploy-in-container.sh
+```
+
 ## 设计文档
 
 完整设计方案请参考 [docs/2026-04-04-bev-perception-fusion-design.md](docs/2026-04-04-bev-perception-fusion-design.md)。
