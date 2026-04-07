@@ -39,15 +39,15 @@ void BevPanel::createUI()
   auto mode_group = new QGroupBox("Performance Mode");
   auto mode_layout = new QVBoxLayout();
 
-  mode_property_ = new rviz_common::properties::ComboBoxProperty(
+  mode_property_ = new rviz_common::properties::EnumProperty(
     "Mode",
     "balanced",
     "Select performance mode",
     this
   );
-  mode_property_->addOption("accuracy");
-  mode_property_->addOption("balanced");
-  mode_property_->addOption("speed");
+  mode_property_->addOption("accuracy", 0);
+  mode_property_->addOption("balanced", 1);
+  mode_property_->addOption("speed", 2);
 
   connect(
     mode_property_, &rviz_common::properties::Property::changed,

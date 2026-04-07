@@ -4,7 +4,7 @@
 #include <rviz_common/panel.hpp>
 #include <rviz_common/properties/property.hpp>
 #include <rviz_common/properties/string_property.hpp>
-#include <rviz_common/properties/combo_box_property.hpp>
+#include <rviz_common/properties/enum_property.hpp>
 #include <QPushButton>
 #include <QTableWidget>
 #include <QLabel>
@@ -59,7 +59,7 @@ private:
   rclcpp::Subscription<std::shared_ptr<bev_perception_fusion::msg::BevPerceptionOutput>>::SharedPtr bev_sub_;
 
   // UI components
-  rviz_common::properties::ComboBoxProperty * mode_property_;
+  rviz_common::properties::EnumProperty * mode_property_;
   rviz_common::properties::StringProperty * bev_topic_property_;
   QPushButton * refresh_button_;
   QTableWidget * detection_table_;
