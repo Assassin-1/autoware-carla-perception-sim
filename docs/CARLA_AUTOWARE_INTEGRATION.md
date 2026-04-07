@@ -110,7 +110,17 @@ sudo docker run -it --rm --net=host --gpus all \
     -v /home/ryan/autoware:/workspace \
     -v /home/ryan/autoware_map/Town01:/autoware_map:ro \
     -v /home/ryan/autoware_data:/autoware_data:rw \
+    -v /home/ryan/autoware-carla-perception-sim:/autoware-carla-perception-sim:rw \
+    -v /usr/share/fonts:/usr/share/fonts:ro \
+    -v /usr/local/share/fonts:/usr/local/share/fonts:ro \
     ghcr.io/autowarefoundation/autoware:universe-devel-cuda /bin/bash
+```
+
+### 方式三：使用项目提供的启动脚本（最简单）
+
+```bash
+cd /home/ryan/autoware-carla-perception-sim
+./scripts/start-autoware-with-bev.sh
 ```
 
 参数说明：
@@ -169,21 +179,52 @@ sudo ln -s /autoware_data /root/autoware_data
 
 ## 部署本项目的BEV感知模块
 
-### 在容器内链接本项目
+### 方式一：使用一键部署脚本（推荐）
+
+如果使用方式三启动容器（项目脚本），在容器内直接执行：
+
+```bash
+/autoware-carla-perception-sim/scripts/deploy-in-container.sh
+```
+
+### 方式二：手动部署
 
 ```bash
 cd /workspace/src
 
-# 假设本项目在宿主机的 /home/ryan/autoware-carla-perception-sim
-# 需要先将本项目复制到Autoware的src目录，或在容器外链接好
+# 删除旧链接（如果存在）
+rm -f bev_perception_fusion bev_perception_gui carla_sensor_extension bev_perception_rviz
 
-ln -sf /path/to/autoware-carla-perception-sim/src/bev_perception_fusion .
-ln -sf /path/to/autoware-carla-perception-sim/src/carla_sensor_extension .
-ln -sf /path/to/autoware-carla-perception-sim/src/bev_perception_gui .
+# 创建新链接（项目已挂载到 /autoware-carla-perception-sim）
+ln -sf /autoware-carla-perception-sim/src/bev_perception_fusion .
+ln -sf /autoware-carla-perception-sim/src/bev_perception_gui .
+ln -sf /autoware-carla-perception-sim/src/carla_sensor_extension .
+ln -sf /autoware-carla-perception-sim/src/bev_perception_rviz .
+
+# 验证链接
+ls -la
 
 # 编译本项目模块
 cd /workspace
-colcon build --packages-select bev_perception_fusion carla_sensor_extension bev_perception_gui
+colcon build --packages-select \
+    bev_perception_fusion \
+    carla_sensor_extension \
+    bev_perception_gui \
+    bev_perception_rviz \
+    --symlink-install \
+    --cmake-args -DCMAKE_BUILD_TYPE=Release
+
+# 如果内存/CPU不足，使用顺序编译
+# MAKEFLAGS="-j1" colcon build --packages-select \
+#     bev_perception_fusion \
+#     carla_sensor_extension \
+#     bev_perception_gui \
+#     bev_perception_rviz \
+#     --symlink-install \
+#     --cmake-args -DCMAKE_BUILD_TYPE=Release \
+#     --executor sequential
+
+# 重新加载环境
 source install/setup.bash
 ```
 

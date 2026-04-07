@@ -186,23 +186,31 @@ ros2 launch bev_perception_fusion demo_mock_with_gui.launch.py \
 ```bash
 cd /path/to/autoware-carla-perception-sim
 
-# 方式一：使用启动脚本
+# 方式一：使用项目启动脚本（含Autoware）
+./scripts/start-autoware-with-bev.sh
+
+# 方式二：使用项目独立开发容器
 ./start-container.sh
 
-# 方式二：使用docker-compose
+# 方式三：使用docker-compose
 docker-compose up -d
 docker-compose exec bev-perception-dev bash
 ```
 
 #### 容器内运行示例
 ```bash
+# 独立容器中
 cd /workspace
 python3 examples/demo_mock_data.py
+
+# Autoware容器中部署BEV模块
+/autoware-carla-perception-sim/scripts/deploy-in-container.sh
 ```
 
 ### 方式四：CARLA + Autoware联合仿真
 
 详细步骤请参考 [CARLA_AUTOWARE_INTEGRATION.md](./CARLA_AUTOWARE_INTEGRATION.md)
+部署指南请参考 [DEPLOYMENT_GUIDE.md](./DEPLOYMENT_GUIDE.md)
 
 #### 快速启动流程
 ```bash
@@ -215,13 +223,12 @@ bash ./CarlaUE4.sh \
     -carla-rpc-host=127.0.0.1 \
     -carla-stream-host=127.0.0.1
 
-# 终端2: 启动Autoware Docker（宿主机）
-cd ~/autoware
-sudo docker run -it --rm --net=host --gpus all \
-    -v /home/ryan/autoware:/workspace \
-    -v /home/ryan/autoware_map/Town01:/autoware_map:ro \
-    -v /home/ryan/autoware_data:/autoware_data:rw \
-    ghcr.io/autowarefoundation/autoware:universe-devel-cuda /bin/bash
+# 终端2: 启动Autoware Docker（宿主机，使用项目脚本）
+cd /home/ryan/autoware-carla-perception-sim
+./scripts/start-autoware-with-bev.sh
+
+# 终端2（容器内）: 部署BEV感知模块
+/autoware-carla-perception-sim/scripts/deploy-in-container.sh
 
 # 终端2（容器内）: 启动仿真
 cd /workspace
