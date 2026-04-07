@@ -39,7 +39,7 @@ void BevPanel::createUI()
   auto mode_group = new QGroupBox("Performance Mode");
   auto mode_layout = new QVBoxLayout();
 
-  mode_property_ = new rviz_common::properties::EditableComboBoxProperty(
+  mode_property_ = new rviz_common::properties::ComboBoxProperty(
     "Mode",
     "balanced",
     "Select performance mode",
@@ -262,3 +262,6 @@ void BevPanel::save(rviz_common::Config config) const
 }
 
 }  // namespace bev_perception_rviz
+
+#include <pluginlib/class_list_macros.hpp>
+PLUGINLIB_EXPORT_CLASS(bev_perception_rviz::BevPanel, rviz_common::Panel)
