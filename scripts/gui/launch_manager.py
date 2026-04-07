@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/python3
 """
 BEV感知模块 - 可视化启动管理器
 功能：
