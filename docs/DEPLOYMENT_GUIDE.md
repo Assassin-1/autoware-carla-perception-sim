@@ -96,6 +96,25 @@ carla_sensor_extension -> /autoware-carla-perception-sim/src/carla_sensor_extens
 
 ### 步骤4: 编译BEV感知模块
 
+**⚠️ 重要提示**: 
+- C++包 (carla_sensor_extension, bev_perception_rviz) 可能遇到CMake问题
+- 推荐使用 `--python-only` 模式部署，包含所有核心功能
+- 详细排查指南请参考 [CMAKE_TROUBLESHOOTING.md](./CMAKE_TROUBLESHOOTING.md)
+
+#### 方式A: 一键部署脚本（推荐）
+
+```bash
+# Python-only模式（推荐，跳过C++包）
+/autoware-carla-perception-sim/scripts/deploy-in-container.sh --python-only
+
+# 或完整编译
+/autoware-carla-perception-sim/scripts/deploy-in-container.sh
+```
+
+#### 方式B: 手动编译
+
+在Docker容器内执行：
+
 在Docker容器内执行：
 
 ```bash

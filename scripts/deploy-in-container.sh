@@ -1,11 +1,39 @@
 #!/bin/bash
 # 在Autoware Docker容器内部署BEV感知模块
-# 使用方法: 在容器内执行 /autoware-carla-perception-sim/scripts/deploy-in-container.sh
+# 使用方法:
+#   /autoware-carla-perception-sim/scripts/deploy-in-container.sh [--python-only]
+#
+# 参数:
+#   --python-only    只编译Python包，跳过C++包（推荐首次部署）
 
 set -e
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+# 解析参数
+PYTHON_ONLY=false
+while [[ $# -gt 0 ]]; do
+    case $1 in
+        --python-only)
+            PYTHON_ONLY=true
+            shift
+            ;;
+        *)
+            echo "未知参数: $1"
+            echo "使用方法: $0 [--python-only]"
+            exit 1
+            ;;
+    esac
+done
+
 echo "============================================================"
 echo "BEV感知模块 - 容器内部署脚本"
+echo "============================================================"
+if [ "$PYTHON_ONLY" = true ]; then
+    echo "模式: Python-only (跳过C++包)"
+else
+    echo "模式: 完整编译 (包含C++包)"
+fi
 echo "============================================================"
 echo ""
 
@@ -59,16 +87,33 @@ echo "  ✓ 完成"
 echo ""
 echo "[5/6] 编译BEV感知模块..."
 echo ""
-echo "  正在编译，这可能需要几分钟..."
-echo ""
 
-colcon build --packages-select \
-    bev_perception_fusion \
-    carla_sensor_extension \
-    bev_perception_gui \
-    bev_perception_rviz \
-    --symlink-install \
-    --cmake-args -DCMAKE_BUILD_TYPE=Release
+if [ "$PYTHON_ONLY" = true ]; then
+    echo "  模式: Python-only (只编译 bev_perception_fusion 和 bev_perception_gui)"
+    echo "  正在编译，这可能需要几分钟..."
+    echo ""
+
+    colcon build --packages-select \
+        bev_perception_fusion \
+        bev_perception_gui \
+        --symlink-install \
+        --cmake-args -DCMAKE_BUILD_TYPE=Release
+else
+    echo "  模式: 完整编译"
+    echo "  注意: carla_sensor_extension 和 bev_perception_rviz 需要C++编译"
+    echo "  如果遇到问题，请使用 --python-only 参数"
+    echo ""
+    echo "  正在编译，这可能需要几分钟..."
+    echo ""
+
+    colcon build --packages-select \
+        bev_perception_fusion \
+        carla_sensor_extension \
+        bev_perception_gui \
+        bev_perception_rviz \
+        --symlink-install \
+        --cmake-args -DCMAKE_BUILD_TYPE=Release
+fi
 
 echo ""
 echo "  ✓ 编译完成"
@@ -94,5 +139,10 @@ echo ""
 echo "  # 启动PyQt GUI"
 echo "  ros2 run bev_perception_gui run_gui.py"
 echo ""
+if [ "$PYTHON_ONLY" = true ]; then
+    echo "注意: 使用了--python-only模式，C++包(carla_sensor_extension, bev_perception_rviz)未编译"
+    echo "如需完整功能，请重新运行不使用--python-only参数"
+    echo ""
+fi
 echo "详细使用说明请参考: /autoware-carla-perception-sim/docs/DEPLOYMENT_GUIDE.md"
 echo ""
