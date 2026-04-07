@@ -6,7 +6,6 @@ if(CMAKE_COMPILER_IS_GNUCXX OR CMAKE_CXX_COMPILER_ID MATCHES "Clang")
 endif()
 
 find_package(ament_cmake REQUIRED)
-find_package(ament_cmake_python REQUIRED)
 find_package(rosidl_default_generators REQUIRED)
 find_package(std_msgs REQUIRED)
 
@@ -15,8 +14,18 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   DEPENDENCIES std_msgs
 )
 
-ament_python_install_package(bev_perception_core)
-ament_python_install_package(bev_perception_qt)
+# Install Python modules manually - avoid ament_python_install_package
+install(DIRECTORY
+  bev_perception_core
+  DESTINATION "${PYTHON_INSTALL_DIR}"
+  USE_SOURCE_PERMISSIONS
+)
+
+install(DIRECTORY
+  bev_perception_qt
+  DESTINATION "${PYTHON_INSTALL_DIR}"
+  USE_SOURCE_PERMISSIONS
+)
 
 install(PROGRAMS
   scripts/run_gui.py
