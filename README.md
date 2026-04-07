@@ -178,6 +178,10 @@ python3 examples/demo_mock_data.py
 
 详细的CARLA与Autoware联合环境感知仿真指南请参考 [docs/CARLA_AUTOWARE_INTEGRATION.md](docs/CARLA_AUTOWARE_INTEGRATION.md)。
 
+## Docker测试报告
+
+Docker环境测试结果请参考 [docs/DOCKER_TEST_REPORT.md](docs/DOCKER_TEST_REPORT.md)。
+
 ## 设计文档
 
 完整设计方案请参考 [docs/2026-04-04-bev-perception-fusion-design.md](docs/2026-04-04-bev-perception-fusion-design.md)。
