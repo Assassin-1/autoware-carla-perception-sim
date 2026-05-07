@@ -1,0 +1,24 @@
+# PointPainting算法配置
+algorithm:
+  name: pointpainting
+  version: "1.0"
+
+# 传感器配置
+sensors:
+  camera:
+    enabled: true
+    count: 6
+  lidar:
+    enabled: true
+    type: "64-channel"
+  radar:
+    enabled: true
+    count: 3
+
+# 部署模式
+deployment:
+  mode: host
+  host:
+    host: localhost
+    port: 2000
+    timeout: 5.0

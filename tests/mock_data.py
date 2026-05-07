@@ -8,7 +8,7 @@ from typing import List, Optional
 
 
 @dataclass
-class MockBevObject:
+class MockPaintedPoint:
     """Mock BEV object for testing without ROS."""
     id: int
     classification_label: str
@@ -25,9 +25,9 @@ class MockBevObject:
 
 
 @dataclass
-class MockBevPerceptionOutput:
+class MockPointPaintingOutput:
     """Mock BEV perception output for testing without ROS."""
-    objects: List[MockBevObject]
+    objects: List[MockPaintedPoint]
     performance_mode: str
     header_timestamp_sec: int = 0
     header_timestamp_nanosec: int = 0
@@ -42,7 +42,7 @@ class MockDataGenerator:
         if seed is not None:
             random.seed(seed)
 
-    def generate_object(self, obj_id: int) -> MockBevObject:
+    def generate_object(self, obj_id: int) -> MockPaintedPoint:
         """Generate a single mock BEV object."""
         classification = random.choice(self.CLASSIFICATIONS)
         confidence = random.uniform(0.5, 1.0)
@@ -86,7 +86,7 @@ class MockDataGenerator:
         velocity_x = speed * (2 * random.random() - 1)
         velocity_y = speed * (2 * random.random() - 1)
 
-        return MockBevObject(
+        return MockPaintedPoint(
             id=obj_id,
             classification_label=classification,
             confidence=confidence,
@@ -105,10 +105,10 @@ class MockDataGenerator:
         self,
         num_objects: int = 10,
         performance_mode: str = 'balanced'
-    ) -> MockBevPerceptionOutput:
+    ) -> MockPointPaintingOutput:
         """Generate a mock BEV perception output."""
         objects = [self.generate_object(i + 1) for i in range(num_objects)]
-        return MockBevPerceptionOutput(
+        return MockPointPaintingOutput(
             objects=objects,
             performance_mode=performance_mode
         )
@@ -118,7 +118,7 @@ class MockDataGenerator:
 _generator = MockDataGenerator(seed=42)
 
 
-def generate_mock_objects(num: int = 10) -> List[MockBevObject]:
+def generate_mock_objects(num: int = 10) -> List[MockPaintedPoint]:
     """Generate mock BEV objects."""
     return _generator.generate_output(num).objects
 
@@ -126,6 +126,6 @@ def generate_mock_objects(num: int = 10) -> List[MockBevObject]:
 def generate_mock_output(
     num_objects: int = 10,
     mode: str = 'balanced'
-) -> MockBevPerceptionOutput:
+) -> MockPointPaintingOutput:
     """Generate mock BEV perception output."""
     return _generator.generate_output(num_objects, mode)

@@ -52,74 +52,80 @@ fi
 
 cd /workspace
 
-echo "[1/6] 加载Autoware环境..."
-source install/setup.bash
+echo "[1/7] 创建必要的符号链接..."
+# 创建/root/autoware_data -> /autoware_data的符号链接
+ln -sf /autoware_data /root/autoware_data
+echo "  ✓ /root/autoware_data -> /autoware_data"
+
+# 验证
+echo "  验证autoware_data:"
+ls -la /root/autoware_data/ 2>/dev/null || echo "    (autoware_data is empty)"
 echo "  ✓ 完成"
 
 echo ""
-echo "[2/6] 配置git安全目录..."
+echo "[2/7] 加载Autoware环境..."
+source install/setup.bash 2>/dev/null || echo "  (install/setup.bash not found yet)"
+echo "  ✓ 完成"
+
+echo ""
+echo "[3/7] 配置git安全目录..."
 git config --global --add safe.directory /workspace 2>/dev/null || true
 echo "  ✓ 完成"
 
 echo ""
-echo "[3/6] 链接BEV感知模块..."
+echo "[4/7] 链接BEV感知模块..."
 cd /workspace/src
 
 # 删除旧链接
-rm -f bev_perception_fusion bev_perception_gui carla_sensor_extension bev_perception_rviz
+rm -f pointpainting_fusion carla_sensor_extension 2>/dev/null || true
 
 # 创建新链接
-ln -sf /autoware-carla-perception-sim/src/bev_perception_fusion .
-ln -sf /autoware-carla-perception-sim/src/bev_perception_gui .
+ln -sf /autoware-carla-perception-sim/src/pointpainting_fusion .
 ln -sf /autoware-carla-perception-sim/src/carla_sensor_extension .
-ln -sf /autoware-carla-perception-sim/src/bev_perception_rviz .
 
 echo "  ✓ 链接创建成功:"
-ls -la bev_* carla_*
+ls -la pointpainting_* carla_* 2>/dev/null || true
 echo ""
 
-echo "[4/6] 检查colcon包..."
+echo "[5/7] 检查colcon包..."
 cd /workspace
 echo "  找到以下包:"
-colcon list | grep -E "bev_|carla_sensor" || true
+colcon list | grep -E "pointpainting_|carla_sensor" 2>/dev/null || true
 echo "  ✓ 完成"
 
 echo ""
-echo "[5/6] 编译BEV感知模块..."
+echo "[6/7] 编译BEV感知模块..."
 echo ""
 
 if [ "$PYTHON_ONLY" = true ]; then
-    echo "  模式: Python-only (只编译 bev_perception_fusion 和 bev_perception_gui)"
+    echo "  模式: Python-only (只编译 pointpainting_fusion)"
     echo "  正在编译，这可能需要几分钟..."
     echo ""
 
     colcon build --packages-select \
-        bev_perception_fusion \
-        bev_perception_gui \
+        pointpainting_fusion \
         --symlink-install \
-        --cmake-args -DCMAKE_BUILD_TYPE=Release
+        --cmake-args -DCMAKE_BUILD_TYPE=Release 2>&1
 else
     echo "  模式: 完整编译"
-    echo "  注意: carla_sensor_extension 和 bev_perception_rviz 需要C++编译"
+    echo "  注意: carla_sensor_extension 需要C++编译"
     echo "  如果遇到问题，请使用 --python-only 参数"
     echo ""
     echo "  正在编译，这可能需要几分钟..."
     echo ""
 
     colcon build --packages-select \
-        bev_perception_fusion \
+        pointpainting_fusion \
         carla_sensor_extension \
-        bev_perception_gui \
-        bev_perception_rviz \
         --symlink-install \
-        --cmake-args -DCMAKE_BUILD_TYPE=Release
+        --cmake-args -DCMAKE_BUILD_TYPE=Release 2>&1
 fi
 
 echo ""
 echo "  ✓ 编译完成"
 
 echo ""
-echo "[6/6] 重新加载环境..."
+echo "[7/7] 重新加载环境..."
 source install/setup.bash
 echo "  ✓ 完成"
 
@@ -131,16 +137,17 @@ echo ""
 echo "接下来可以运行以下命令验证:"
 echo ""
 echo "  # 检查ROS 2包"
-echo "  ros2 pkg list | grep bev_"
+echo "  ros2 pkg list | grep pointpainting_"
+echo ""
+echo "  # 验证autoware_data"
+echo "  ls -la /root/autoware_data/"
+echo "  ls -la /autoware_map/"
 echo ""
 echo "  # 启动性能模式管理器"
-echo "  ros2 run bev_perception_fusion performance_mode_manager.py --ros-args -p mode:=balanced"
-echo ""
-echo "  # 启动PyQt GUI"
-echo "  ros2 run bev_perception_gui run_gui.py"
+echo "  ros2 run pointpainting_fusion performance_mode_manager.py --ros-args -p mode:=balanced"
 echo ""
 if [ "$PYTHON_ONLY" = true ]; then
-    echo "注意: 使用了--python-only模式，C++包(carla_sensor_extension, bev_perception_rviz)未编译"
+    echo "注意: 使用了--python-only模式，C++包(carla_sensor_extension)未编译"
     echo "如需完整功能，请重新运行不使用--python-only参数"
     echo ""
 fi

@@ -1,0 +1,12 @@
+# PointPainting - 平衡模式配置
+mode: balanced
+pointpainting:
+  enabled: true
+  segmentation:
+    model: "resnet50"
+    confidence_threshold: 0.5
+  fusion:
+    paint_radius: 0.1
+  detection:
+    voxel_size: 0.1
+    max_points_per_voxel: 20
