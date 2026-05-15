@@ -1,5 +1,6 @@
 # PointPainting - 速度优先模式配置
 mode: speed
+description: "车载边缘计算、实时推理"
 pointpainting:
   enabled: true
   segmentation:
@@ -8,5 +9,5 @@ pointpainting:
   fusion:
     paint_radius: 0.15
   detection:
-    voxel_size: 0.2
+    voxel_size: 0.20
     max_points_per_voxel: 10

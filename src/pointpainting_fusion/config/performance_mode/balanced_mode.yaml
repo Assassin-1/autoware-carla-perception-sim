@@ -1,12 +1,13 @@
 # PointPainting - 平衡模式配置
 mode: balanced
+description: "常规在线部署"
 pointpainting:
   enabled: true
   segmentation:
     model: "resnet50"
     confidence_threshold: 0.5
   fusion:
-    paint_radius: 0.1
+    paint_radius: 0.10
   detection:
-    voxel_size: 0.1
+    voxel_size: 0.10
     max_points_per_voxel: 20

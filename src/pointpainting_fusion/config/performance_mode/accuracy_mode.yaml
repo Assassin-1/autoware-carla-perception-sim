@@ -1,5 +1,6 @@
 # PointPainting - 精度优先模式配置
 mode: accuracy
+description: "离线标注、精度极限测试"
 pointpainting:
   enabled: true
   segmentation:
