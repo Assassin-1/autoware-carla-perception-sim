@@ -38,8 +38,19 @@ autoware-carla-perception-sim/
 │   ├── deploy-in-container.sh         # 容器内部署
 │   ├── deploy-all.sh                  # 一键部署所有数据
 │   ├── deploy-lidar-centerpoint.sh    # 部署LiDAR模型
-│   └── start-autoware-simple.sh      # 简化启动脚本
+│   ├── start-autoware-simple.sh      # 简化启动脚本
+│   ├── spawn_semantic_camera_ros.py  # 6路语义相机ROS发布版
+│   ├── spawn_ego_and_cameras.py       # ego车辆+6路语义相机（纯存盘）
+│   ├── spawn_traffic.py               # NPC交通参与者生成
+│   ├── save_by_direction.py           # 6方向同步帧导出
+│   ├── panorama_360.py                # 6路相机360度全景拼接
+│   ├── pcd_to_png.py                  # PCD点云转PNG鸟瞰图
+│   └── spawn_semantic_camera.py       # 单路语义相机（旧版）
 │
+├── 组件介绍/                           # 各组件详细说明文档
+├── 导出.txt                            # 数据导出方法
+├── 环境部署.txt                        # Docker部署环境章节
+├── 毕设介绍.txt                        # 毕业论文主体内容
 ├── tests/                             # 测试文件
 ├── docker-compose.yml                 # Docker配置
 ├── start-container.sh                 # 容器启动脚本
@@ -64,8 +75,10 @@ cd ~/Carla_0.9.16
 
 ### 3. 启动Autoware容器
 
+使用 `~/autoware-project001` 中的启动脚本（已包含项目挂载 `-v ~/autoware-carla-perception-sim:/autoware-carla-perception-sim:rw`）：
+
 ```bash
-cd /home/ryan/autoware-project001
+cd ~/autoware-project001
 ./start-autoware.sh
 ```
 
@@ -73,7 +86,7 @@ cd /home/ryan/autoware-project001
 
 ```bash
 # 在容器内执行
-ln -sf /autoware_data /root/autoware_data
+sudo ln -sf /autoware_data /root/autoware_data
 source /opt/autoware/setup.bash
 git config --global --add safe.directory /workspace
 ```
@@ -83,7 +96,7 @@ git config --global --add safe.directory /workspace
 ```bash
 # 在容器内执行
 cd /workspace/src
-rm -f pointpainting_fusion carla_sensor_extension
+sudo rm -rf pointpainting_fusion carla_sensor_extension
 ln -sf /autoware-carla-perception-sim/src/pointpainting_fusion .
 ln -sf /autoware-carla-perception-sim/src/carla_sensor_extension .
 
@@ -97,23 +110,34 @@ source install/setup.bash
 
 ```bash
 # 在容器内执行
-export FASTRTPS_DEFAULT_PROFILES_FILE=/workspace/fastdds.xml
+source /opt/autoware/setup.bash
+source install/setup.bash
 ros2 launch autoware_launch e2e_simulator.launch.xml \
   map_path:=/autoware_map/Town01 \
   vehicle_model:=sample_vehicle \
   sensor_model:=carla_sensor_kit \
-  simulator_type:=carla \
-  use_e2e_planning:=true
+  simulator_type:=carla
 ```
 
-### 7. 启动PointPainting感知Pipeline
+### 7. 启动PointPainting感知Pipeline（含语义分割相机）
 
 ```bash
-# 在新容器终端中执行
+# 在新容器终端中执行（E2E仿真启动后，等待ego车辆生成）
 source /opt/autoware/setup.bash
 source /workspace/install/setup.bash
+
+# 一键启动全部6个节点（融合Pipeline）
 ros2 launch pointpainting_fusion pointpainting_pipeline.launch.py
+
+# 多机部署时指定CARLA地址
+ros2 launch pointpainting_fusion pointpainting_pipeline.launch.py carla_host:=192.168.0.2
 ```
+
+启动后自动发布话题：
+- `/perception/pointpainting/painted_pointcloud` — 语义增强点云（融合核心输出）
+- `/perception/object_recognition/detection/painted_objects` — 置信度调整后的检测
+- `/perception/semantic_segmentation/{FRONT,FRONT_LEFT,...}/image` — 6路语义分割图
+- `/perception/detection_overlay/image` — 带3D检测框的图像
 
 ## 性能模式
 
@@ -125,8 +149,13 @@ ros2 launch pointpainting_fusion pointpainting_pipeline.launch.py
 
 ## 输出话题
 
-- `/perception/object_recognition/detection/objects` - Autoware标准DetectedObjects格式
-- `/perception/pointpainting/objects` - 自定义BEV格式
+| 话题 | 格式 | 说明 |
+|------|------|------|
+| `/perception/pointpainting/painted_pointcloud` | PointCloud2+semantic | 语义增强点云（融合核心输出） |
+| `/perception/object_recognition/detection/painted_objects` | DetectedObjects | 语义一致性调整后的检测结果 |
+| `/perception/object_recognition/output/pointpainting_objects` | PointPaintingOutput | PointPainting自定义格式 |
+| `/perception/semantic_segmentation/image` | Image | 语义分割彩色图 |
+| `/perception/detection_overlay/image` | Image | 带3D检测框的图像 |
 
 ## 常见问题
 
@@ -146,6 +175,165 @@ ros2 launch pointpainting_fusion pointpainting_pipeline.launch.py
 
 修改后重新编译或重启容器生效。
 
+### E2E仿真话题名与README不一致
+
+CARLA-Autoware桥接使用实际传感器命名（如`CAM_FRONT`而非`camera0`），常见话题：
+
+| 类别 | 话题 |
+|------|------|
+| 前视相机 | `/sensing/camera/CAM_FRONT/image_raw` |
+| LiDAR点云 | `/sensing/lidar/concatenated/pointcloud` |
+| 毫米波雷达 | `/sensing/radar/front/raw` |
+
+## 辅助功能
+
+### 生成NPC（车辆+行人）
+
+在CARLA场景中填充交通参与者以供感知测试：
+
+```bash
+# 在容器内执行
+source /opt/autoware/setup.bash
+
+# 生成20辆车 + 30个行人（先清空旧NPC）
+python3 /workspace/scripts/spawn_traffic.py --cars 20 --walkers 30 --clean
+
+# 更多NPC
+python3 /workspace/scripts/spawn_traffic.py --cars 50 --walkers 100 --clean
+
+# 按 Ctrl+C 清空所有NPC
+```
+
+车辆随机型号，自动开启自动驾驶；行人AI随机行走并定期更换目标。
+
+### 6路语义分割相机
+
+有两种脚本可选：
+
+**A. ROS发布版**（推荐——发布6路ROS话题，供Pipeline和导出脚本使用）：
+
+```bash
+# 在容器内执行（E2E仿真运行中，需先确认ego车辆存在）
+source /opt/autoware/setup.bash
+python3 /workspace/scripts/spawn_semantic_camera_ros.py --fps 10
+```
+
+**B. 纯磁盘保存版**（不依赖ROS，不发布话题，仅保存PNG到 `~/semantic_output/`）：
+
+```bash
+python3 /workspace/scripts/spawn_ego_and_cameras.py --fps 10
+```
+
+#### 相机位置与原生RGB完全一致
+
+语义分割相机与CARLA原生RGB相机使用相同的标定参数（`carla_sensor_kit_description/config/sensor_kit_calibration.yaml`），通过 `x_carla = x_base_link - wheelbase/2 (1.425m)` 转换到CARLA车辆中心坐标系：
+
+| 方向 | carla x(m) | y(m) | z(m) | yaw | FOV | 对应原生相机 |
+|------|-----------|------|------|-----|-----|-------------|
+| FRONT | 0.800 | 0.000 | 1.600 | 0° | 70° | CAM_FRONT |
+| FRONT_LEFT | 0.270 | -0.550 | 1.600 | -55° | 70° | CAM_FRONT_LEFT |
+| FRONT_RIGHT | 0.270 | 0.550 | 1.600 | 55° | 70° | CAM_FRONT_RIGHT |
+| BACK | -2.000 | 0.000 | 1.600 | 180° | 110° | CAM_BACK |
+| BACK_LEFT | -0.320 | -0.550 | 1.600 | -110° | 70° | CAM_BACK_LEFT |
+| BACK_RIGHT | -0.320 | 0.550 | 1.600 | 110° | 70° | CAM_BACK_RIGHT |
+
+相机通过 `attach_to=ego_vehicle` 挂载到车辆，车辆移动时语义相机与原生相机同步位移。
+
+#### 发布话题（仅ROS版）
+
+| 方向 | 话题 |
+|------|------|
+| FRONT | `/perception/semantic_segmentation/FRONT/image` |
+| FRONT_LEFT | `/perception/semantic_segmentation/FRONT_LEFT/image` |
+| FRONT_RIGHT | `/perception/semantic_segmentation/FRONT_RIGHT/image` |
+| BACK | `/perception/semantic_segmentation/BACK/image` |
+| BACK_LEFT | `/perception/semantic_segmentation/BACK_LEFT/image` |
+| BACK_RIGHT | `/perception/semantic_segmentation/BACK_RIGHT/image` |
+
+不存盘参数：`--no-save`
+
+#### 故障排查：语义相机未找到E2E车辆
+
+如果脚本输出 `已生成测试车辆`（而非 `复用E2E ego车辆`），说明未找到E2E车辆，原因通常是：
+
+1. **CARLA同步模式**：E2E的 `autoware_carla_interface` 将CARLA设为同步模式，导致外部Python客户端的 `get_actors()` 返回空。脚本已内置自动退出同步模式查找车辆后恢复的逻辑。
+
+2. **E2E车辆不存在**：E2E仿真可能未生成ego车辆，需重启E2E仿真。
+
+3. **端口不同**：确认脚本连接的 `--host` 和 `--port` 与E2E CARLA的配置一致（默认 `127.0.0.1:2000`）。
+
+### 导出同步帧数据
+
+一键导出6路相机图像 + 6路语义分割图 + LiDAR点云（同一帧）。
+
+```bash
+# 终端1：启动6路语义分割相机
+python3 /workspace/scripts/spawn_semantic_camera_ros.py
+
+# 终端2：运行导出脚本
+python3 /workspace/scripts/save_by_direction.py
+# 按 Enter 保存当前帧 → ~/synced_output/
+# 按 q+Enter 退出
+```
+
+输出目录结构：
+```
+~/synced_output/
+├── 前视_FRONT/       ← cam_*.png + seg_*.png + pcd_*.pcd
+├── 左前_FRONT_LEFT/
+├── 右前_FRONT_RIGHT/
+├── 后视_BACK/
+├── 左后_BACK_LEFT/
+└── 右后_BACK_RIGHT/
+```
+
+保存到持久化目录以免退出容器后丢失：
+
+```bash
+# 容器内：拷贝到挂载目录（容器退出后仍保留）
+cp -r ~/synced_output /workspace/                      # 宿主机 ~/autoware/synced_output/
+cp -r ~/synced_output /autoware-carla-perception-sim/  # 宿主机 项目目录/synced_output/
+
+# 宿主机：从容器拉取到本地
+docker cp $(docker ps -q):/root/synced_output ~/synced_output
+docker cp $(docker ps -q):/root/semantic_output ~/semantic_output
+
+# 修复权限（容器内root创建，宿主机用户无写权限）
+sudo chown -R $(id -un):$(id -gn) ~/autoware-carla-perception-sim/synced_output/
+```
+
+### PCD点云转PNG图像
+
+将LiDAR PCD文件（ASCII格式）转为BEV鸟瞰图PNG：
+
+```bash
+# 单文件转换
+python3 /workspace/scripts/pcd_to_png.py ~/synced_output/前视_FRONT/pcd_40_000000596.pcd
+
+# 批量转换所有PCD
+for f in ~/synced_output/*/pcd_*.pcd; do
+    python3 /workspace/scripts/pcd_to_png.py "$f" -o "${f%.pcd}.png"
+done
+```
+
+输出BEV俯视图，上方为前方，颜色按高度（蓝=地面 → 红=高物体）。
+
+### 360度全景拼接
+
+将6路相机/语义分割图像拼接为360°全景图（宽度=6×原图宽度）：
+
+```bash
+# RGB全景图
+python3 /workspace/scripts/panorama_360.py ~/synced_output --type cam --ts 40_000000596 -o /workspace/panorama_360_cam.png
+
+# 语义分割全景图
+python3 /workspace/scripts/panorama_360.py ~/synced_output --type seg --ts 40_000000596 -o /workspace/panorama_360_seg.png
+```
+
+拼接方法：`geo`（默认，基于标定FOV/yaw精确映射，论文推荐）或 `stitch`（OpenCV特征匹配）。
+
 ## 许可证
 
 Apache-2.0
+
+  
