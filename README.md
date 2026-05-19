@@ -383,6 +383,29 @@ python3 /workspace/scripts/panorama_360.py ~/synced_output --type seg --ts 40_00
 
 拼接方法：`geo`（默认，基于标定FOV/yaw精确映射，论文推荐）或 `stitch`（OpenCV特征匹配）。
 
+### 3D目标检测精度评估
+
+与CARLA真值对比，计算Precision/Recall/F1/IoU：
+
+```bash
+# 1. 生成交通参与者（评估目标）
+python3 /workspace/scripts/spawn_traffic.py --cars 15 --walkers 10 --clean
+
+# 2. 运行评估（30-60秒）
+source /opt/autoware/setup.bash
+python3 /workspace/scripts/eval_detection.py --duration 30 --iou 0.3 --output /workspace/eval_report.json
+
+# 3. 查看报告
+cat /workspace/eval_report.json
+```
+
+评估报告包含：
+- 按类别统计：TP/FP/FN → Precision/Recall/F1
+- 诊断信息：每帧平均检测数、检测标签分布
+- 总体质量评级：F1≥0.7良好、0.5-0.7一般、<0.5较差
+
+无shapely库时使用中心点距离近似IoU，安装 `pip3 install shapely` 可获得精确多边形IoU。
+
 ## 许可证
 
 Apache-2.0
