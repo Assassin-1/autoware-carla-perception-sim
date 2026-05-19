@@ -141,11 +141,41 @@ ros2 launch pointpainting_fusion pointpainting_pipeline.launch.py carla_host:=19
 
 ## 性能模式
 
-| 模式 | 说明 |
-|------|------|
-| accuracy | 精度优先，使用ResNet101 |
-| balanced | 平衡模式，使用ResNet50（默认） |
-| speed | 速度优先，使用MobileNetV2 |
+| 模式 | 分割模型 | 置信度阈值 | 点云半径 | 体素尺寸 | 适用场景 |
+|------|---------|-----------|---------|---------|---------|
+| accuracy | ResNet101 | 0.3 | 0.05m | 0.05m | 离线标注、精度极限测试 |
+| balanced | ResNet50 | 0.5 | 0.10m | 0.10m | 常规在线部署（默认） |
+| speed | MobileNetV2 | 0.7 | 0.15m | 0.20m | 边缘计算、实时推理 |
+
+### 切换方式
+
+**启动时指定**（推荐）：
+
+```bash
+# 精度模式
+ros2 launch pointpainting_fusion pointpainting_pipeline.launch.py mode:=accuracy
+
+# 速度模式
+ros2 launch pointpainting_fusion pointpainting_pipeline.launch.py mode:=speed
+
+# 平衡模式（默认）
+ros2 launch pointpainting_fusion pointpainting_pipeline.launch.py mode:=balanced
+```
+
+**运行时动态切换**（无需重启）：
+
+```bash
+# 查看当前模式
+ros2 param get /performance_mode_manager mode
+
+# 切换
+ros2 param set /performance_mode_manager mode accuracy
+ros2 param set /performance_mode_manager mode speed
+ros2 param set /performance_mode_manager mode balanced
+
+# 验证切换结果
+ros2 topic echo --once /perception/performance_mode/current
+```
 
 ## 输出话题
 
@@ -184,6 +214,27 @@ CARLA-Autoware桥接使用实际传感器命名（如`CAM_FRONT`而非`camera0`�
 | 前视相机 | `/sensing/camera/CAM_FRONT/image_raw` |
 | LiDAR点云 | `/sensing/lidar/concatenated/pointcloud` |
 | 毫米波雷达 | `/sensing/radar/front/raw` |
+
+### 连续仿真FPS降低（Ctrl+C后再次仿真卡顿）
+
+**症状**：Ctrl+C结束E2E仿真后，不重启电脑直接启动下一次仿真，CARLA帧率显著降低。
+
+**原因**：上一次仿真残留的actors（车辆、传感器、行人、控制器）未完全清理，CARLA物理引擎和Traffic Manager状态退化，GPU显存碎片化。
+
+**修复**：每次Ctrl+C结束仿真后，运行重置脚本再启动新仿真：
+
+```bash
+# 容器内：清理CARLA状态
+python3 /workspace/scripts/reset_carla.py
+
+# 或宿主机直接执行
+python3 /home/ryan/autoware-carla-perception-sim/scripts/reset_carla.py
+```
+
+脚本执行顺序：
+1. 退出同步模式 → 2. 停止所有行人控制器 → 3. 销毁传感器 → 4. 销毁行人和车辆 → 5. 重置Traffic Manager → 6. 执行world.tick()完成物理清理
+
+清理完成后输出 `可以重新启动E2E仿真`，此时重新启动仿真即可恢复FPS。
 
 ## 辅助功能
 
