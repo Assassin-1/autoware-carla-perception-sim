@@ -245,9 +245,9 @@ def evaluate_all(results, iou_threshold=0.5):
                 if i in matched_gt:
                     continue
                 # 类别匹配：如果检测器输出unknown(0)，仅按位置匹配
-            if det["label"] != 0 and gt["label"] != 0 and det["label"] != gt["label"]:
-                continue
-            iou = compute_3d_iou(det, gt)
+                if det["label"] != 0 and gt["label"] != 0 and det["label"] != gt["label"]:
+                    continue
+                iou = compute_3d_iou(det, gt)
                 if iou > best_iou:
                     best_iou = iou
                     best_gt_idx = i
