@@ -230,8 +230,12 @@ class DetectionEvaluator(Node):
                 bb = actor.bounding_box
                 loc = actor.get_location()
                 t = actor.get_transform()
+                # bounding_box.location是actor位置到包围盒中心的偏移
+                cx = loc.x + bb.location.x
+                cy = loc.y + bb.location.y
+                cz = loc.z + bb.location.z
                 gt.append({
-                    "center": (loc.x, loc.y, loc.z + bb.extent.z),
+                    "center": (cx, cy, cz),
                     "size": (bb.extent.x * 2, bb.extent.y * 2, bb.extent.z * 2),
                     "yaw": math.radians(t.rotation.yaw),
                     "label": label,
