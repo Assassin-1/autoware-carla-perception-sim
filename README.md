@@ -110,8 +110,7 @@ source install/setup.bash
 
 ```bash
 # 在容器内执行
-source /opt/autoware/setup.bash
-source install/setup.bash
+source /opt/autoware/setup.bash && source install/setup.bash
 ros2 launch autoware_launch e2e_simulator.launch.xml \
   map_path:=/autoware_map/Town01 \
   vehicle_model:=sample_vehicle \
@@ -121,17 +120,38 @@ ros2 launch autoware_launch e2e_simulator.launch.xml \
 
 ### 7. 启动PointPainting感知Pipeline（含语义分割相机）
 
+有两种启动方案可选：
+
+**方案A：稳定启动脚本（推荐）**——逐节点启动、话题就绪等待、崩溃自动重启：
+
+```bash
+# 在容器内执行（E2E仿真启动后）
+source /opt/autoware/setup.bash && source install/setup.bash
+
+# 默认balanced模式
+bash /workspace/scripts/start-pipeline.sh
+
+# 或指定性能模式
+bash /workspace/scripts/start-pipeline.sh speed
+bash /workspace/scripts/start-pipeline.sh accuracy
+```
+
+4阶段启动：独立节点(2) → 语义相机 → 融合节点 → 验证+可视化，每阶段等待上游话题就绪后再启动下游。
+
+**方案B：ros2 launch（单命令）**——若需指定CARLA地址等额外参数：
+
 ```bash
 # 在新容器终端中执行（E2E仿真启动后，等待ego车辆生成）
-source /opt/autoware/setup.bash
-source /workspace/install/setup.bash
+source /opt/autoware/setup.bash && source install/setup.bash
 
-# 一键启动全部6个节点（融合Pipeline）
+# 一键启动全部6个节点
 ros2 launch pointpainting_fusion pointpainting_pipeline.launch.py
 
 # 多机部署时指定CARLA地址
 ros2 launch pointpainting_fusion pointpainting_pipeline.launch.py carla_host:=192.168.0.2
 ```
+
+注意：`ros2 launch` 下4个节点可能因初始化时序依赖循环崩溃，方案A更稳定。
 
 启动后自动发布话题：
 - `/perception/pointpainting/painted_pointcloud` — 语义增强点云（融合核心输出）
@@ -152,13 +172,14 @@ ros2 launch pointpainting_fusion pointpainting_pipeline.launch.py carla_host:=19
 **启动时指定**（推荐）：
 
 ```bash
-# 精度模式
+# 方案A：start-pipeline.sh
+bash /workspace/scripts/start-pipeline.sh accuracy
+bash /workspace/scripts/start-pipeline.sh speed
+bash /workspace/scripts/start-pipeline.sh balanced
+
+# 方案B：ros2 launch
 ros2 launch pointpainting_fusion pointpainting_pipeline.launch.py mode:=accuracy
-
-# 速度模式
 ros2 launch pointpainting_fusion pointpainting_pipeline.launch.py mode:=speed
-
-# 平衡模式（默认）
 ros2 launch pointpainting_fusion pointpainting_pipeline.launch.py mode:=balanced
 ```
 
