@@ -144,8 +144,12 @@ class DetectionEvaluator(Node):
                                   "static.", "traffic.")):
                     skipped["static"] += 1
                     continue
-                # 地图自带停放车辆没有role_name，跳过
-                if tid.startswith("vehicle.") and role == "":
+                # 地图自带停放车辆/行人没有role_name，跳过
+                if role == "" and not tid.startswith("walker.pedestrian"):
+                    skipped["no_role"] += 1
+                    continue
+                # 行人：仅统计有role_name的（由spawn_traffic生成的NPC）
+                if tid.startswith("walker.pedestrian") and role == "":
                     skipped["no_role"] += 1
                     continue
 

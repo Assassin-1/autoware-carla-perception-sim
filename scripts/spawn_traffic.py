@@ -58,6 +58,7 @@ def spawn_walkers(client, count):
 
     for _ in range(count):
         bp = random.choice(walker_bps)
+        bp.set_attribute("role_name", "traffic")
         # 在车辆出生点附近随机偏移（行人不能直接用车位）
         spawn_pts = world.get_map().get_spawn_points()
         sp = random.choice(spawn_pts)
