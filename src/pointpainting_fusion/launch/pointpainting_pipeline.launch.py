@@ -55,12 +55,14 @@ def generate_launch_description():
         }]
     )
 
-    # Semantic segmentation camera node
+    # Semantic segmentation camera node（崩溃后自动重启，最多3次）
     semantic_seg_node = Node(
         package='pointpainting_fusion',
         executable='semantic_segmentation_node.py',
         name='semantic_segmentation',
         output='screen',
+        respawn=True,
+        respawn_delay=5.0,
         parameters=[{
             'host': LaunchConfiguration('carla_host'),
             'fps': 10.0,
@@ -76,6 +78,8 @@ def generate_launch_description():
         executable='detection_overlay_node.py',
         name='detection_overlay',
         output='screen',
+        respawn=True,
+        respawn_delay=3.0,
         parameters=[{
             'camera_topic': '/sensing/camera/CAM_FRONT/image_raw',
             'detection_topic': '/perception/object_recognition/detection/objects'
@@ -88,6 +92,8 @@ def generate_launch_description():
         executable='point_painting_fusion_node.py',
         name='point_painting_fusion',
         output='screen',
+        respawn=True,
+        respawn_delay=3.0,
         parameters=[{}]
     )
 
@@ -97,6 +103,8 @@ def generate_launch_description():
         executable='semantic_consistency_checker_node.py',
         name='semantic_consistency_checker',
         output='screen',
+        respawn=True,
+        respawn_delay=3.0,
         parameters=[{}]
     )
 

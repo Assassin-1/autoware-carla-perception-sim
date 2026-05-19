@@ -85,6 +85,15 @@ class SemanticSegmentationNode(Node):
         client.set_timeout(20.0)
         world = client.get_world()
 
+        # 临时退出同步模式以查找E2E ego车辆
+        settings = world.get_settings()
+        was_sync = settings.synchronous_mode
+        if was_sync:
+            settings.synchronous_mode = False
+            world.apply_settings(settings)
+            self.get_logger().info("已临时退出同步模式以查找ego车辆...")
+            time.sleep(0.5)
+
         self.get_logger().info("等待ego车辆生成...")
         ego_vehicle = None
         for _ in range(120):
@@ -121,6 +130,12 @@ class SemanticSegmentationNode(Node):
         self.camera = world.spawn_actor(seg_bp, transform, attach_to=ego_vehicle)
         self.camera.listen(self._on_image)
         self.get_logger().info(f"语义分割相机已启动 @ {fps}FPS")
+
+        # 恢复E2E同步模式
+        if was_sync:
+            settings.synchronous_mode = True
+            world.apply_settings(settings)
+            self.get_logger().info("已恢复CARLA同步模式")
 
     def _publish_static_tf(self):
         """发布 base_link → semantic_camera/camera_optical_link 静态TF"""
