@@ -175,36 +175,38 @@ class DetectionEvaluator(Node):
                 pass
         return gt
 
-    def compute_3d_iou(det, gt):
-        """BEV平面上计算3D IoU"""
-        def get_corners(cx, cy, sx, sy, yaw):
-            corners = np.array([
-                [-sx/2, -sy/2], [sx/2, -sy/2], [sx/2, sy/2], [-sx/2, sy/2],
-            ])
-            c, s = np.cos(yaw), np.sin(yaw)
-            R = np.array([[c, -s], [s, c]])
-            return np.dot(corners, R.T) + np.array([cx, cy])
 
-        det_corners = get_corners(det["center"][0], det["center"][1],
-                                   det["size"][0], det["size"][1], det["yaw"])
-        gt_corners = get_corners(gt["center"][0], gt["center"][1],
-                                  gt["size"][0], gt["size"][1], gt["yaw"])
 
-        try:
-            from shapely.geometry import Polygon
-            det_poly = Polygon(det_corners)
-            gt_poly = Polygon(gt_corners)
-            if not det_poly.is_valid or not gt_poly.is_valid:
-                return 0.0
-            intersection = det_poly.intersection(gt_poly).area
-            union = det_poly.union(gt_poly).area
-            return intersection / union if union > 0 else 0.0
-        except ImportError:
-            dx = det["center"][0] - gt["center"][0]
-            dy = det["center"][1] - gt["center"][1]
-            dist = math.sqrt(dx*dx + dy*dy)
-            size = max(det["size"][0], det["size"][1]) / 2
-            return max(0.0, 1.0 - dist / (size + 0.1))
+def compute_3d_iou(det, gt):
+    """BEV平面上计算3D IoU"""
+    def get_corners(cx, cy, sx, sy, yaw):
+        corners = np.array([
+            [-sx/2, -sy/2], [sx/2, -sy/2], [sx/2, sy/2], [-sx/2, sy/2],
+        ])
+        c, s = np.cos(yaw), np.sin(yaw)
+        R = np.array([[c, -s], [s, c]])
+        return np.dot(corners, R.T) + np.array([cx, cy])
+
+    det_corners = get_corners(det["center"][0], det["center"][1],
+                               det["size"][0], det["size"][1], det["yaw"])
+    gt_corners = get_corners(gt["center"][0], gt["center"][1],
+                              gt["size"][0], gt["size"][1], gt["yaw"])
+
+    try:
+        from shapely.geometry import Polygon
+        det_poly = Polygon(det_corners)
+        gt_poly = Polygon(gt_corners)
+        if not det_poly.is_valid or not gt_poly.is_valid:
+            return 0.0
+        intersection = det_poly.intersection(gt_poly).area
+        union = det_poly.union(gt_poly).area
+        return intersection / union if union > 0 else 0.0
+    except ImportError:
+        dx = det["center"][0] - gt["center"][0]
+        dy = det["center"][1] - gt["center"][1]
+        dist = math.sqrt(dx*dx + dy*dy)
+        size = max(det["size"][0], det["size"][1]) / 2
+        return max(0.0, 1.0 - dist / (size + 0.1))
 
 
 def evaluate_all(results, iou_threshold=0.5):
