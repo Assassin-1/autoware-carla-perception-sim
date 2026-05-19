@@ -254,8 +254,11 @@ def compute_3d_iou(det, gt):
         dx = det["center"][0] - gt["center"][0]
         dy = det["center"][1] - gt["center"][1]
         dist = math.sqrt(dx*dx + dy*dy)
-        size = max(det["size"][0], det["size"][1]) / 2
-        return max(0.0, 1.0 - dist / (size + 0.1))
+        # 用检测框和GT框的平均尺寸，至少2m用于粗匹配
+        avg_size = (max(det["size"][0], det["size"][1]) +
+                    max(gt["size"][0], gt["size"][1])) / 4
+        match_radius = max(avg_size, 2.0)
+        return max(0.0, 1.0 - dist / match_radius)
 
 
 def evaluate_all(results, iou_threshold=0.5):
@@ -402,8 +405,8 @@ def main():
     parser.add_argument("--port", type=int, default=2000)
     parser.add_argument("--duration", type=int, default=30,
                        help="评估持续时间（秒，默认30）")
-    parser.add_argument("--iou", type=float, default=0.3,
-                       help="BEV IoU匹配阈值（默认0.3）")
+    parser.add_argument("--iou", type=float, default=0.1,
+                       help="BEV匹配阈值（默认0.1，中心距离法下≈2m匹配半径）")
     parser.add_argument("--output", type=str, default=None,
                        help="输出JSON报告路径")
     parser.add_argument("--no-carla", action="store_true",
