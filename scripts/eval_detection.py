@@ -40,18 +40,21 @@ class DetectionEvaluator(Node):
         self.world = self.carla_client.get_world()
         self.eval_duration = eval_duration
         self.start_time = None
-        self.last_painted_frame = None
         self.results = []  # 每帧: {detections, ground_truth, frame_id}
+        self.get_logger().info(
+            "订阅: painted_objects / centerpoint / clustering 检测话题")
 
-        # 订阅检测结果（尝试painted_objects → centerpoint → clustering）
-        det_topic = "/perception/object_recognition/detection/painted_objects"
-        self.create_subscription(
-            DetectedObjects, det_topic, self._on_detection, 10)
-        # 同时订阅centerpoint作为fallback
-        self.create_subscription(
-            DetectedObjects,
+        # 订阅所有可能的检测话题
+        det_topics = [
+            "/perception/object_recognition/detection/painted_objects",
             "/perception/object_recognition/detection/centerpoint/objects",
-            self._on_detection_centerpoint, 10)
+            "/perception/object_recognition/detection/clustering/objects",
+        ]
+        dt_qos = rclpy.qos.QoSProfile(
+            reliability=rclpy.qos.ReliabilityPolicy.BEST_EFFORT,
+            durability=rclpy.qos.DurabilityPolicy.VOLATILE, depth=10)
+        for t in det_topics:
+            self.create_subscription(DetectedObjects, t, self._on_detection, dt_qos)
 
         # 订阅LiDAR（匹配BEST_EFFORT QoS）
         lidar_qos = rclpy.qos.QoSProfile(
@@ -67,15 +70,6 @@ class DetectionEvaluator(Node):
 
     def _on_pcd(self, msg):
         self.latest_pcd = msg
-
-    def _on_detection_centerpoint(self, msg):
-        """CenterPoint检测结果作为fallback"""
-        if self.start_time is not None and time.time() - self.start_time > self.eval_duration:
-            return
-        # 仅在没有painted_objects数据时使用centerpoint
-        if hasattr(self, 'last_painted_frame') and self.last_painted_frame is not None:
-            return
-        self._on_detection(msg)
 
     def _on_detection(self, msg):
         if self.start_time is None:
