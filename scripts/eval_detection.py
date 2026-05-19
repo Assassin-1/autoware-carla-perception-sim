@@ -71,6 +71,16 @@ class DetectionEvaluator(Node):
     def _on_pcd(self, msg):
         self.latest_pcd = msg
 
+    def _base_link_to_world(self, x, y, z, ego_tf):
+        """将base_link坐标转换到世界坐标"""
+        ex, ey, ez, eyaw = ego_tf
+        cos_y, sin_y = math.cos(eyaw), math.sin(eyaw)
+        vx, vy, vz = x - 1.425, y, z
+        wx = cos_y * vx - sin_y * vy + ex
+        wy = sin_y * vx + cos_y * vy + ey
+        wz = vz + ez
+        return (wx, wy, wz)
+
     def _on_detection(self, msg):
         if self.start_time is None:
             self.start_time = time.time()
@@ -79,23 +89,32 @@ class DetectionEvaluator(Node):
         if elapsed > self.eval_duration:
             return
 
-        # 提取检测结果
+        # 先提取CARLA真值（含ego位姿用于坐标变换）
+        gt, ego_tf = self._get_carla_ground_truth()
+
+        # 提取检测结果并转换到世界坐标
         detections = []
         for obj in msg.objects:
+            dx = obj.kinematics.pose_with_covariance.pose.position.x
+            dy = obj.kinematics.pose_with_covariance.pose.position.y
+            dz = obj.kinematics.pose_with_covariance.pose.position.z
+            dyaw = self._quat_to_yaw(obj.kinematics.pose_with_covariance.pose.orientation)
+            # 坐标变换：base_link → world
+            if ego_tf:
+                wx, wy, wz = self._base_link_to_world(dx, dy, dz, ego_tf)
+                dyaw = dyaw + ego_tf[3]
+            else:
+                wx, wy, wz = dx, dy, dz
+
             detections.append({
-                "center": (obj.kinematics.pose_with_covariance.pose.position.x,
-                          obj.kinematics.pose_with_covariance.pose.position.y,
-                          obj.kinematics.pose_with_covariance.pose.position.z),
+                "center": (wx, wy, wz),
                 "size": (obj.shape.dimensions.x,
                         obj.shape.dimensions.y,
                         obj.shape.dimensions.z),
-                "yaw": self._quat_to_yaw(obj.kinematics.pose_with_covariance.pose.orientation),
+                "yaw": dyaw,
                 "label": obj.classification[0].label if obj.classification else 0,
                 "confidence": obj.existence_probability,
             })
-
-        # 提取CARLA真值
-        gt = self._get_carla_ground_truth()
 
         self.results.append({
             "frame_id": elapsed,
@@ -106,9 +125,10 @@ class DetectionEvaluator(Node):
         if len(self.results) % 5 == 0:
             gt_count = self._last_gt_count if hasattr(self, "_last_gt_count") else 0
             skipped = self._last_gt_skipped if hasattr(self, "_last_gt_skipped") else {}
+            tf_ok = "✓" if ego_tf else "✗"
             self.get_logger().info(
                 f"已评估 {len(self.results)} 帧 ({elapsed:.1f}s/{self.eval_duration}s) "
-                f"GT={gt_count} (过滤: {skipped})")
+                f"GT={gt_count} TF={tf_ok} (过滤: {skipped})")
 
     def _quat_to_yaw(self, q):
         siny = 2.0 * (q.w * q.z + q.x * q.y)
@@ -116,8 +136,9 @@ class DetectionEvaluator(Node):
         return math.atan2(siny, cosy)
 
     def _get_carla_ground_truth(self):
-        """从CARLA获取所有交通参与者的真值"""
+        """从CARLA获取所有交通参与者的真值+ego车辆位姿"""
         gt = []
+        ego_tf = None
         was_sync = False
         try:
             settings = self.world.get_settings()
@@ -135,8 +156,12 @@ class DetectionEvaluator(Node):
             for actor in actors:
                 tid = actor.type_id
                 role = actor.attributes.get("role_name", "")
-                # 跳过ego车辆
+                # 跳过ego车辆，但提取hero位姿用于坐标变换
                 if role in ("hero", "ego", "rviz"):
+                    if role == "hero" and ego_tf is None:
+                        t = actor.get_transform()
+                        ego_tf = (t.location.x, t.location.y, t.location.z,
+                                  math.radians(t.rotation.yaw))
                     skipped["hero"] += 1
                     continue
                 # 跳过传感器、控制器、spectator、静态道具、交通设施
@@ -185,9 +210,11 @@ class DetectionEvaluator(Node):
                 })
             self._last_gt_skipped = skipped
             self._last_gt_count = len(gt)
+            self._last_ego_tf = ego_tf
         except Exception as e:
             self.get_logger().warn(f"获取真值失败: {e}")
             gt = []
+            self._last_ego_tf = None
 
         if was_sync:
             try:
@@ -195,7 +222,7 @@ class DetectionEvaluator(Node):
                 self.world.apply_settings(settings)
             except Exception:
                 pass
-        return gt
+        return gt, self._last_ego_tf
 
 
 
