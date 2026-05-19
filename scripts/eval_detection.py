@@ -103,9 +103,12 @@ class DetectionEvaluator(Node):
             "ground_truth": gt,
         })
 
-        if len(self.results) % 10 == 0:
+        if len(self.results) % 5 == 0:
+            gt_count = self._last_gt_count if hasattr(self, "_last_gt_count") else 0
+            skipped = self._last_gt_skipped if hasattr(self, "_last_gt_skipped") else {}
             self.get_logger().info(
-                f"已评估 {len(self.results)} 帧 ({elapsed:.1f}s/{self.eval_duration}s)")
+                f"已评估 {len(self.results)} 帧 ({elapsed:.1f}s/{self.eval_duration}s) "
+                f"GT={gt_count} (过滤: {skipped})")
 
     def _quat_to_yaw(self, q):
         siny = 2.0 * (q.w * q.z + q.x * q.y)
@@ -128,17 +131,26 @@ class DetectionEvaluator(Node):
 
         try:
             actors = self.world.get_actors()
+            skipped = {"hero": 0, "static": 0, "no_role": 0, "other": 0}
             for actor in actors:
                 tid = actor.type_id
                 role = actor.attributes.get("role_name", "")
-                if role in ("hero", "ego"):
+                # 跳过ego车辆
+                if role in ("hero", "ego", "rviz"):
+                    skipped["hero"] += 1
                     continue
+                # 跳过传感器、控制器、spectator、静态道具、交通设施
                 if tid.startswith(("sensor.", "controller.", "spectator",
                                   "static.", "traffic.")):
+                    skipped["static"] += 1
+                    continue
+                # 地图自带停放车辆没有role_name，跳过
+                if tid.startswith("vehicle.") and role == "":
+                    skipped["no_role"] += 1
                     continue
 
                 if tid.startswith("vehicle."):
-                    if any(x in tid for x in ("truck", "carlamotors")):
+                    if any(x in tid for x in ("truck", "carlamotors", "firetruck")):
                         label = 2
                     elif "bus" in tid:
                         label = 3
@@ -149,10 +161,11 @@ class DetectionEvaluator(Node):
                               "crossbike", "bicycle")):
                         label = 6
                     else:
-                        label = 1
+                        label = 1  # car
                 elif tid.startswith("walker.pedestrian"):
                     label = 7
                 else:
+                    skipped["other"] += 1
                     continue
 
                 bb = actor.bounding_box
@@ -163,9 +176,14 @@ class DetectionEvaluator(Node):
                     "size": (bb.extent.x * 2, bb.extent.y * 2, bb.extent.z * 2),
                     "yaw": math.radians(t.rotation.yaw),
                     "label": label,
+                    "type_id": tid,
+                    "role": role,
                 })
+            self._last_gt_skipped = skipped
+            self._last_gt_count = len(gt)
         except Exception as e:
             self.get_logger().warn(f"获取真值失败: {e}")
+            gt = []
 
         if was_sync:
             try:
