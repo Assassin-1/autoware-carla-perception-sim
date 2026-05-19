@@ -94,6 +94,7 @@ class DetectionEvaluator(Node):
 
         # 提取检测结果并转换到世界坐标
         detections = []
+        self._last_det_raw = None  # 用于诊断
         for obj in msg.objects:
             dx = obj.kinematics.pose_with_covariance.pose.position.x
             dy = obj.kinematics.pose_with_covariance.pose.position.y
@@ -103,6 +104,8 @@ class DetectionEvaluator(Node):
             if ego_tf:
                 wx, wy, wz = self._base_link_to_world(dx, dy, dz, ego_tf)
                 dyaw = dyaw + ego_tf[3]
+                if self._last_det_raw is None:
+                    self._last_det_raw = (dx, dy, dz, wx, wy, wz)
             else:
                 wx, wy, wz = dx, dy, dz
 
@@ -129,6 +132,33 @@ class DetectionEvaluator(Node):
             self.get_logger().info(
                 f"已评估 {len(self.results)} 帧 ({elapsed:.1f}s/{self.eval_duration}s) "
                 f"GT={gt_count} TF={tf_ok} (过滤: {skipped})")
+            # 输出第一帧的坐标诊断
+            if len(self.results) == 5 and detections and gt:
+                d0 = detections[0]
+                self.get_logger().info(
+                    f"样本检测#1: world=({d0['center'][0]:.1f},{d0['center'][1]:.1f}) "
+                    f"size=({d0['size'][0]:.1f}x{d0['size'][1]:.1f}) label={d0['label']}")
+                if len(gt) > 0:
+                    # 找最近GT
+                    best_d = float('inf')
+                    best_gt = None
+                    for g in gt:
+                        dist = math.sqrt((d0['center'][0]-g['center'][0])**2 +
+                                        (d0['center'][1]-g['center'][1])**2)
+                        if dist < best_d:
+                            best_d = dist
+                            best_gt = g
+                    if best_gt:
+                        self.get_logger().info(
+                            f"  最近GT: world=({best_gt['center'][0]:.1f},{best_gt['center'][1]:.1f}) "
+                            f"dist={best_d:.1f}m label={best_gt['label']} type={best_gt.get('type_id','?')}")
+                if ego_tf:
+                    self.get_logger().info(
+                        f"  Ego位姿: world=({ego_tf[0]:.1f},{ego_tf[1]:.1f}) yaw={math.degrees(ego_tf[3]):.1f}°")
+                if hasattr(self, '_last_det_raw') and self._last_det_raw:
+                    bx, by, bz, wx, wy, wz = self._last_det_raw
+                    self.get_logger().info(
+                        f"  检测base_link=({bx:.1f},{by:.1f},{bz:.1f}) → world=({wx:.1f},{wy:.1f},{wz:.1f})")
 
     def _quat_to_yaw(self, q):
         siny = 2.0 * (q.w * q.z + q.x * q.y)
