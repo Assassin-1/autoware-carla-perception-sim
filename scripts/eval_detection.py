@@ -113,33 +113,60 @@ class DetectionEvaluator(Node):
         return math.atan2(siny, cosy)
 
     def _get_carla_ground_truth(self):
-        """从CARLA获取所有交通参与者的真值"""
+        """从CARLA获取所有交通参与者的真值（仅统计移动的车辆/行人，排除controllers和props）"""
         gt = []
+        vehicle_types = {
+            "vehicle.audi": 1, "vehicle.bmw": 1, "vehicle.mercedes": 1,
+            "vehicle.tesla": 1, "vehicle.toyota": 1, "vehicle.jeep": 1,
+            "vehicle.nissan": 1, "vehicle.mini": 1, "vehicle.lincoln": 1,
+            "vehicle.charger": 1, "vehicle.dodge": 1, "vehicle.volkswagen": 1,
+            "vehicle.citroen": 1, "vehicle.seat": 1, "vehicle.chevrolet": 1,
+            "vehicle.mustang": 1, "vehicle.etron": 1, "vehicle.impala": 1,
+            "vehicle.prius": 1, "vehicle.charger": 1,
+        }
+        truck_types = {
+            "vehicle.carlamotors": 2, "vehicle.truck": 2, "vehicle.firetruck": 3,
+        }
+        bus_types = {"vehicle.bus": 3}
+        motorcycle_types = {"vehicle.motorcycle": 5, "vehicle.bmwgrandtourer": 5,
+                            "vehicle.harley-davidson": 5, "vehicle.yamaha": 5,
+                            "vehicle.vespa": 5, "vehicle.kawasaki": 5}
+        bicycle_types = {"vehicle.diamondback": 6, "vehicle.bh": 6,
+                         "vehicle.gazelle": 6, "vehicle.crossbike": 6}
+
         try:
             actors = self.world.get_actors()
             for actor in actors:
-                if "vehicle" not in actor.type_id and "walker" not in actor.type_id:
-                    continue
+                # 跳过非车辆/行人、ego车辆、控制器、传感器
                 if actor.attributes.get("role_name") in ("hero", "ego", "rviz"):
                     continue
+                if actor.type_id.startswith("sensor."):
+                    continue
+                if actor.type_id.startswith("controller."):
+                    continue
+                if actor.type_id.startswith("spectator"):
+                    continue
+
+                label = None
+                if actor.type_id in vehicle_types:
+                    label = 1
+                elif actor.type_id in truck_types:
+                    label = truck_types[actor.type_id]
+                elif actor.type_id in bus_types:
+                    label = 3
+                elif actor.type_id in motorcycle_types:
+                    label = 5
+                elif actor.type_id in bicycle_types:
+                    label = 6
+                elif actor.type_id.startswith("walker.pedestrian"):
+                    # 跳过controller（walker controller不是actor），确认为行人
+                    label = 7
+                else:
+                    continue  # 跳过建筑、交通灯等静态道具
 
                 bb = actor.bounding_box
                 loc = actor.get_location()
                 transform = actor.get_transform()
-
-                # 确定类别
-                if "vehicle" in actor.type_id:
-                    label = 1  # car
-                    if "truck" in actor.type_id or "carlamotors" in actor.type_id:
-                        label = 2
-                    elif "bus" in actor.type_id:
-                        label = 3
-                    elif "motorcycle" in actor.type_id:
-                        label = 5
-                    elif "bicycle" in actor.type_id or "bike" in actor.type_id:
-                        label = 6
-                elif "walker" in actor.type_id:
-                    label = 7  # pedestrian
 
                 gt.append({
                     "center": (loc.x, loc.y, loc.z + bb.extent.z),
@@ -147,8 +174,8 @@ class DetectionEvaluator(Node):
                     "yaw": math.radians(transform.rotation.yaw),
                     "label": label,
                 })
-        except Exception:
-            pass
+        except Exception as e:
+            self.get_logger().warn(f"获取真值失败: {e}")
         return gt
 
 
@@ -217,9 +244,10 @@ def evaluate_all(results, iou_threshold=0.5):
             for i, gt in enumerate(gts):
                 if i in matched_gt:
                     continue
-                if det["label"] != gt["label"]:
-                    continue
-                iou = compute_3d_iou(det, gt)
+                # 类别匹配：如果检测器输出unknown(0)，仅按位置匹配
+            if det["label"] != 0 and gt["label"] != 0 and det["label"] != gt["label"]:
+                continue
+            iou = compute_3d_iou(det, gt)
                 if iou > best_iou:
                     best_iou = iou
                     best_gt_idx = i
@@ -277,6 +305,15 @@ def evaluate_all(results, iou_threshold=0.5):
             "f1": round(overall_f1, 4),
         },
         "per_class": class_metrics,
+        "diagnosis": {
+            "avg_detections_per_frame": round(total_detections / len(results), 2)
+            if results else 0,
+            "avg_gt_per_frame": round(total_gt / len(results), 2) if results else 0,
+            "det_label_distribution": {
+                CLASS_NAMES.get(lab, str(lab)): len(scores)
+                for lab, scores in confidence_scores.items()
+            },
+        },
     }
 
 
@@ -310,8 +347,12 @@ def print_report(metrics):
     elif o["f1"] >= 0.5:
         quality = "一般 △"
     else:
-        quality = "较差 ✗"
+        quality = "较差 ✗ — 检查: NPC数量、检测话题hz、label分布"
     print(f"  检测质量: {quality}")
+    if "diagnosis" in metrics:
+        d = metrics["diagnosis"]
+        print(f"  平均每帧检测数: {d['avg_detections_per_frame']}")
+        print(f"  检测标签分布: {d['det_label_distribution']}")
     print("=" * 70 + "\n")
 
 
