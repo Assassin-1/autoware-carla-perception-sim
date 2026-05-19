@@ -113,109 +113,98 @@ class DetectionEvaluator(Node):
         return math.atan2(siny, cosy)
 
     def _get_carla_ground_truth(self):
-        """从CARLA获取所有交通参与者的真值（仅统计移动的车辆/行人，排除controllers和props）"""
+        """从CARLA获取所有交通参与者的真值"""
         gt = []
-        vehicle_types = {
-            "vehicle.audi": 1, "vehicle.bmw": 1, "vehicle.mercedes": 1,
-            "vehicle.tesla": 1, "vehicle.toyota": 1, "vehicle.jeep": 1,
-            "vehicle.nissan": 1, "vehicle.mini": 1, "vehicle.lincoln": 1,
-            "vehicle.charger": 1, "vehicle.dodge": 1, "vehicle.volkswagen": 1,
-            "vehicle.citroen": 1, "vehicle.seat": 1, "vehicle.chevrolet": 1,
-            "vehicle.mustang": 1, "vehicle.etron": 1, "vehicle.impala": 1,
-            "vehicle.prius": 1, "vehicle.charger": 1,
-        }
-        truck_types = {
-            "vehicle.carlamotors": 2, "vehicle.truck": 2, "vehicle.firetruck": 3,
-        }
-        bus_types = {"vehicle.bus": 3}
-        motorcycle_types = {"vehicle.motorcycle": 5, "vehicle.bmwgrandtourer": 5,
-                            "vehicle.harley-davidson": 5, "vehicle.yamaha": 5,
-                            "vehicle.vespa": 5, "vehicle.kawasaki": 5}
-        bicycle_types = {"vehicle.diamondback": 6, "vehicle.bh": 6,
-                         "vehicle.gazelle": 6, "vehicle.crossbike": 6}
+        was_sync = False
+        try:
+            settings = self.world.get_settings()
+            was_sync = settings.synchronous_mode
+            if was_sync:
+                settings.synchronous_mode = False
+                self.world.apply_settings(settings)
+                time.sleep(0.3)
+        except Exception:
+            pass
 
         try:
             actors = self.world.get_actors()
             for actor in actors:
-                # 跳过非车辆/行人、ego车辆、控制器、传感器
-                if actor.attributes.get("role_name") in ("hero", "ego", "rviz"):
+                tid = actor.type_id
+                role = actor.attributes.get("role_name", "")
+                if role in ("hero", "ego"):
                     continue
-                if actor.type_id.startswith("sensor."):
-                    continue
-                if actor.type_id.startswith("controller."):
-                    continue
-                if actor.type_id.startswith("spectator"):
+                if tid.startswith(("sensor.", "controller.", "spectator",
+                                  "static.", "traffic.")):
                     continue
 
-                label = None
-                if actor.type_id in vehicle_types:
-                    label = 1
-                elif actor.type_id in truck_types:
-                    label = truck_types[actor.type_id]
-                elif actor.type_id in bus_types:
-                    label = 3
-                elif actor.type_id in motorcycle_types:
-                    label = 5
-                elif actor.type_id in bicycle_types:
-                    label = 6
-                elif actor.type_id.startswith("walker.pedestrian"):
-                    # 跳过controller（walker controller不是actor），确认为行人
+                if tid.startswith("vehicle."):
+                    if any(x in tid for x in ("truck", "carlamotors")):
+                        label = 2
+                    elif "bus" in tid:
+                        label = 3
+                    elif any(x in tid for x in ("motorcycle", "harley",
+                              "yamaha", "vespa", "kawasaki", "bmwgrandtourer")):
+                        label = 5
+                    elif any(x in tid for x in ("diamondback", "bh", "gazelle",
+                              "crossbike", "bicycle")):
+                        label = 6
+                    else:
+                        label = 1
+                elif tid.startswith("walker.pedestrian"):
                     label = 7
                 else:
-                    continue  # 跳过建筑、交通灯等静态道具
+                    continue
 
                 bb = actor.bounding_box
                 loc = actor.get_location()
-                transform = actor.get_transform()
-
+                t = actor.get_transform()
                 gt.append({
                     "center": (loc.x, loc.y, loc.z + bb.extent.z),
                     "size": (bb.extent.x * 2, bb.extent.y * 2, bb.extent.z * 2),
-                    "yaw": math.radians(transform.rotation.yaw),
+                    "yaw": math.radians(t.rotation.yaw),
                     "label": label,
                 })
         except Exception as e:
             self.get_logger().warn(f"获取真值失败: {e}")
+
+        if was_sync:
+            try:
+                settings.synchronous_mode = True
+                self.world.apply_settings(settings)
+            except Exception:
+                pass
         return gt
 
+    def compute_3d_iou(det, gt):
+        """BEV平面上计算3D IoU"""
+        def get_corners(cx, cy, sx, sy, yaw):
+            corners = np.array([
+                [-sx/2, -sy/2], [sx/2, -sy/2], [sx/2, sy/2], [-sx/2, sy/2],
+            ])
+            c, s = np.cos(yaw), np.sin(yaw)
+            R = np.array([[c, -s], [s, c]])
+            return np.dot(corners, R.T) + np.array([cx, cy])
 
-def compute_3d_iou(det, gt):
-    """BEV平面上的3D IoU（仅X-Y平面，简化版）"""
-    # 将中心+尺寸+偏航转为4个角点
-    def get_corners(cx, cy, sx, sy, yaw):
-        corners = np.array([
-            [-sx / 2, -sy / 2],
-            [sx / 2, -sy / 2],
-            [sx / 2, sy / 2],
-            [-sx / 2, sy / 2],
-        ])
-        c, s = np.cos(yaw), np.sin(yaw)
-        R = np.array([[c, -s], [s, c]])
-        corners = np.dot(corners, R.T) + np.array([cx, cy])
-        return corners
+        det_corners = get_corners(det["center"][0], det["center"][1],
+                                   det["size"][0], det["size"][1], det["yaw"])
+        gt_corners = get_corners(gt["center"][0], gt["center"][1],
+                                  gt["size"][0], gt["size"][1], gt["yaw"])
 
-    det_corners = get_corners(det["center"][0], det["center"][1],
-                               det["size"][0], det["size"][1], det["yaw"])
-    gt_corners = get_corners(gt["center"][0], gt["center"][1],
-                              gt["size"][0], gt["size"][1], gt["yaw"])
-
-    # 使用shapely（若可用）或简化方法计算IoU
-    try:
-        from shapely.geometry import Polygon
-        det_poly = Polygon(det_corners)
-        gt_poly = Polygon(gt_corners)
-        if not det_poly.is_valid or not gt_poly.is_valid:
-            return 0.0
-        intersection = det_poly.intersection(gt_poly).area
-        union = det_poly.union(gt_poly).area
-        return intersection / union if union > 0 else 0.0
-    except ImportError:
-        # 简化：用中心距离近似
-        dx = det["center"][0] - gt["center"][0]
-        dy = det["center"][1] - gt["center"][1]
-        dist = math.sqrt(dx * dx + dy * dy)
-        size = max(det["size"][0], det["size"][1]) / 2
-        return max(0.0, 1.0 - dist / (size + 0.1))
+        try:
+            from shapely.geometry import Polygon
+            det_poly = Polygon(det_corners)
+            gt_poly = Polygon(gt_corners)
+            if not det_poly.is_valid or not gt_poly.is_valid:
+                return 0.0
+            intersection = det_poly.intersection(gt_poly).area
+            union = det_poly.union(gt_poly).area
+            return intersection / union if union > 0 else 0.0
+        except ImportError:
+            dx = det["center"][0] - gt["center"][0]
+            dy = det["center"][1] - gt["center"][1]
+            dist = math.sqrt(dx*dx + dy*dy)
+            size = max(det["size"][0], det["size"][1]) / 2
+            return max(0.0, 1.0 - dist / (size + 0.1))
 
 
 def evaluate_all(results, iou_threshold=0.5):
