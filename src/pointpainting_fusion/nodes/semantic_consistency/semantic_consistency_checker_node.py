@@ -16,6 +16,7 @@
   若主导类别冲突 → 降低置信度
 """
 
+import copy
 import rclpy
 from rclpy.node import Node
 from sensor_msgs.msg import PointCloud2, PointField
@@ -165,7 +166,6 @@ class SemanticConsistencyCheckerNode(Node):
         ])
 
         # 复制对象并调整置信度
-        import copy
         adjusted = copy.deepcopy(obj)
 
         if not adjusted.classification:
