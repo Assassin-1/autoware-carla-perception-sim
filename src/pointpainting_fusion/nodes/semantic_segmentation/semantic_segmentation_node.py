@@ -197,7 +197,11 @@ class SemanticSegmentationNode(Node):
         raw = raw.reshape((self.height, self.width, 4))
         bgr = raw[:, :, :3]
 
-        now = self.get_clock().now().to_msg()
+        # 使用 CARLA 仿真时间戳 (image.timestamp 为仿真秒数，float)
+        carla_ts = image.timestamp
+        stamp_sec = int(carla_ts)
+        stamp_nanosec = int((carla_ts - stamp_sec) * 1e9)
+        now = rclpy.time.Time(seconds=stamp_sec, nanoseconds=stamp_nanosec).to_msg()
 
         msg_color = self.bridge.cv2_to_imgmsg(bgr, encoding="bgr8")
         msg_color.header.stamp = now

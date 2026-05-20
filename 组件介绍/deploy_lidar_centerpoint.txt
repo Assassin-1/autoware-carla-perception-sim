@@ -1,0 +1,20 @@
+LiDAR CenterPoint模型部署脚本：从Autoware官方模型仓库下载centerpoint_tiny预训练权重文件到本地autoware_data目录。
+
+## 下载内容
+- pts_voxel_encoder_centerpoint_tiny.onnx — 体素编码器权重
+- pts_backbone_neck_head_centerpoint_tiny.onnx — 骨干网络+检测头权重
+- centerpoint_tiny_ml_package.param.yaml — 推理参数配置
+- centerpoint_tiny.param.yaml — 检测器参数
+- detection_class_remapper.param.yaml — 类别映射表
+
+## 下载源
+Autoware Foundation官方模型仓库 (awf.ml.dev.web.auto)
+
+## 目标目录
+$HOME/autoware_data/lidar_centerpoint/
+
+## 运行方式
+./scripts/deploy-lidar-centerpoint.sh
+
+## 幂等性
+已存在模型文件时跳过下载，仅复制配置文件。

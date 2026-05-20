@@ -1,0 +1,25 @@
+性能模式配置文件组：定义PointPainting三种运行模式的详细参数。
+
+## 文件列表
+- accuracy_mode.yaml — 精度优先 (resnet101, 阈值0.3, 半径0.05m, 体素0.05m)
+- balanced_mode.yaml — 平衡模式 (resnet50, 阈值0.5, 半径0.1m, 体素0.1m)
+- speed_mode.yaml — 速度优先 (mobilenet_v2, 阈值0.7, 半径0.15m, 体素0.2m)
+
+## 各模式参数含义
+- segmentation.model: 语义分割骨干网络
+- segmentation.confidence_threshold: 分割置信度最低阈值
+- fusion.paint_radius: 语义信息绘制到点云时的空间分布半径(米)
+- detection.voxel_size: 点云体素化网格尺寸(米)
+- detection.max_points_per_voxel: 每体素最多保留点数
+
+## 参数对性能的影响
+| 参数值 | 精度影响 | 速度影响 |
+|--------|---------|---------|
+| 小的voxel_size/paint_radius | 更高定位精度 | 更慢推理 |
+| 大的voxel_size/paint_radius | 较低精度 | 更快推理 |
+| resnet101 | 最高 | 最慢 |
+| resnet50 | 中等 | 中等 |
+| mobilenet_v2 | 最低 | 最快 |
+
+## 文件位置
+src/pointpainting_fusion/config/performance_mode/*.yaml

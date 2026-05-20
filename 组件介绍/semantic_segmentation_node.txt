@@ -1,0 +1,26 @@
+语义分割相机节点：在CARLA仿真中自动生成语义分割相机，实时发布CityScapes调色板彩色图和原始标签灰度图。
+
+## 发布话题
+- /perception/semantic_segmentation/image  — CityScapes调色板彩色图 (RGB8)
+- /perception/semantic_segmentation/raw    — 原始标签灰度图 (mono8，每像素值=语义类别ID)
+
+## ROS参数
+| 参数 | 默认值 | 说明 |
+|------|--------|------|
+| host | 127.0.0.1 | CARLA仿真器IP |
+| port | 2000 | CARLA RPC端口 |
+| fps | 10.0 | 发布帧率 |
+| width | 1920 | 图像宽度 |
+| height | 1080 | 图像高度 |
+| fov | 90.0 | 视场角(度) |
+
+## 集成方式
+已集成到 pointpainting_pipeline.launch.py，启动Pipeline时自动启动。
+单独运行：ros2 run pointpainting_fusion semantic_segmentation_node.py
+
+## 依赖
+- carla Python API (pip3 install carla==0.9.16)
+- cv_bridge / opencv
+
+## 文件位置
+src/pointpainting_fusion/nodes/semantic_segmentation/semantic_segmentation_node.py

@@ -46,11 +46,14 @@ class PointPaintingFusionNode(Node):
         super().__init__("point_painting_fusion_node")
 
         self.bridge = CvBridge()
-        self.latest_semantic = None     # np.ndarray [H, W], uint8
         self.camera_matrix = None       # np.ndarray 3x3
-        self.semantic_ready = False
         self.camera_ready = False
         self.mode = "balanced"
+
+        # 时间对齐参数
+        self.semantic_buffer = []       # [(timestamp_sec, np.ndarray), ...]
+        self.max_buffer_size = 30       # 保留最近30帧语义图
+        self.max_time_diff_ms = 50.0    # 最大允许时间差 (ms)，超过此值跳过融合
 
         # QoS
         sensor_qos = rclpy.qos.QoSProfile(
@@ -76,24 +79,64 @@ class PointPaintingFusionNode(Node):
         self.tf_buffer = tf2_ros.Buffer()
         self.tf_listener = tf2_ros.TransformListener(self.tf_buffer, self)
 
-        self.get_logger().info("PointPainting融合节点已就绪")
+        self.get_logger().info("PointPainting融合节点已就绪 (时间戳软同步, buffer={}帧, max_diff={}ms)".format(
+            self.max_buffer_size, self.max_time_diff_ms))
 
     def _on_semantic(self, msg: Image):
         try:
-            self.latest_semantic = self.bridge.imgmsg_to_cv2(msg, "mono8")
-            self.semantic_ready = True
+            image = self.bridge.imgmsg_to_cv2(msg, "mono8")
+            # 提取时间戳 (秒)
+            ts_sec = msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9
+            self.semantic_buffer.append((ts_sec, image))
+            # 限制缓冲区大小
+            if len(self.semantic_buffer) > self.max_buffer_size:
+                self.semantic_buffer.pop(0)
         except Exception as e:
             self.get_logger().warn(f"语义图像解码失败: {e}")
+
+    def _find_closest_semantic(self, pcd_ts_sec: float):
+        """在缓冲区内查找与给定点云时间戳最接近的语义帧。
+        返回 (image, time_diff_ms) 或 (None, None)。"""
+        if not self.semantic_buffer:
+            return None, None
+
+        best = None
+        best_diff = float("inf")
+        for ts_sec, image in self.semantic_buffer:
+            diff_ms = abs(ts_sec - pcd_ts_sec) * 1000.0
+            if diff_ms < best_diff:
+                best_diff = diff_ms
+                best = image
+
+        if best is not None and best_diff <= self.max_time_diff_ms:
+            return best, best_diff
+        return None, best_diff
 
     def _on_camera_info(self, msg: CameraInfo):
         self.camera_matrix = np.array(msg.k).reshape(3, 3)
         self.camera_ready = True
 
     def _on_pointcloud(self, msg: PointCloud2):
-        if not self.semantic_ready or not self.camera_ready:
+        if not self.camera_ready:
             return
-        if self.latest_semantic is None or self.camera_matrix is None:
+        if self.camera_matrix is None:
             return
+
+        # 时间戳软同步: 查找最接近的语义帧
+        pcd_ts_sec = msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9
+        matched_semantic, time_diff_ms = self._find_closest_semantic(pcd_ts_sec)
+
+        if matched_semantic is None:
+            # 无匹配语义帧（缓冲区空或时间差超标），跳过
+            if time_diff_ms is not None and time_diff_ms > self.max_time_diff_ms:
+                self.get_logger().warn(
+                    f"时间差过大 ({time_diff_ms:.1f}ms > {self.max_time_diff_ms}ms)，跳过融合 "
+                    f"(缓冲区{len(self.semantic_buffer)}帧)")
+            return
+
+        if time_diff_ms > 20.0:
+            self.get_logger().debug(
+                f"时间差偏高: {time_diff_ms:.1f}ms (阈值{self.max_time_diff_ms}ms)")
 
         stamp = self.get_clock().now().to_msg()
 
@@ -170,7 +213,7 @@ class PointPaintingFusionNode(Node):
         u = (self.camera_matrix[0, 0] * x_cam / z + self.camera_matrix[0, 2]).astype(np.int32)
         v = (self.camera_matrix[1, 1] * y_cam / z + self.camera_matrix[1, 2]).astype(np.int32)
 
-        h, w = self.latest_semantic.shape
+        h, w = matched_semantic.shape
         in_frame = valid & (u >= 0) & (u < w) & (v >= 0) & (v < h)
 
         # Step 4: 采样语义标签
@@ -179,7 +222,7 @@ class PointPaintingFusionNode(Node):
 
         idx_in = np.where(in_frame)[0]
         for i in idx_in:
-            tag = int(self.latest_semantic[v[i], u[i]])
+            tag = int(matched_semantic[v[i], u[i]])
             semantic_tags[i] = tag
             semantic_classes[i] = CARLA_TO_AUTOWARE_LABEL.get(tag, 0)
 
@@ -187,7 +230,8 @@ class PointPaintingFusionNode(Node):
         n_tagged = int(in_frame.sum())
         if n_points > 0 and n_tagged > 0:
             self.get_logger().debug(
-                f"融合完成: {n_tagged}/{n_points}点投影成功 ({100*n_tagged/n_points:.1f}%)")
+                f"融合完成: {n_tagged}/{n_points}点投影成功 ({100*n_tagged/n_points:.1f}%), "
+                f"时间差={time_diff_ms:.1f}ms")
 
         self._publish_painted(msg, stamp, points, intensity, semantic_tags, semantic_classes)
 

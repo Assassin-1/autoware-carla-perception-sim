@@ -1,0 +1,23 @@
+传感器映射配置：定义CARLA仿真传感器与ROS 2话题的映射关系及传感器性能参数。
+
+## 内容结构
+1. carla_connection: CARLA仿真器连接参数 (host/port/timeout)
+2. enabled_sensors: 启用的传感器列表 (RADAR_FRONT/FRONT_LEFT/FRONT_RIGHT)
+3. sensor_mappings: 每路传感器的详细配置
+   - carla_type: CARLA传感器蓝图类型 (sensor.other.radar)
+   - id: 传感器标识
+   - ros_config: ROS发布配置 (frame_id/topic/frequency_hz/qos_profile)
+   - parameters: 传感器物理参数 (range/horizontal_fov/vertical_fov/points_per_second等)
+
+## 雷达性能参数
+| 参数 | 前雷达 | 左右雷达 |
+|------|--------|---------|
+| 测距 | 100m | 80m |
+| 水平FOV | 90° | 70° |
+| 垂直FOV | 25° | 25° |
+| 点数/秒 | 10000 | 8000 |
+| 频率 | 10Hz | 10Hz |
+| 噪声标准差 | 0.0 | 0.0 |
+
+## 文件位置
+src/carla_sensor_extension/config/sensor_mapping.yaml

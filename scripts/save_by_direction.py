@@ -128,6 +128,44 @@ class DirectionSyncedSaver(Node):
         ts_str = f"{stamp.sec}_{stamp.nanosec:09d}"
         ts_ns = stamp.sec * 1e9 + stamp.nanosec
 
+        # ---- 帧间时间差测量 ----
+        time_diffs = {}
+        # 6路相机间时间差 (vs FRONT)
+        cam_ts = {}
+        for direction in CAMERAS:
+            st = self.latest_cams[direction].header.stamp
+            cam_ts[direction] = st.sec + st.nanosec * 1e-9
+        for direction in CAMERAS:
+            if direction != "FRONT":
+                diff_ms = (cam_ts[direction] - cam_ts["FRONT"]) * 1000.0
+                time_diffs[f"cam_{direction}_vs_FRONT"] = diff_ms
+
+        # 语义分割 vs 相机时间差 (同方向)
+        for direction in CAMERAS:
+            if self.latest_segs[direction] is not None:
+                seg_st = self.latest_segs[direction].header.stamp
+                seg_ts = seg_st.sec + seg_st.nanosec * 1e-9
+                diff_ms = (seg_ts - cam_ts[direction]) * 1000.0
+                time_diffs[f"seg_{direction}_vs_cam"] = diff_ms
+
+        # LiDAR点云 vs FRONT相机时间差
+        pcd_st = self.latest_pcd.header.stamp
+        pcd_ts = pcd_st.sec + pcd_st.nanosec * 1e-9
+        pcd_diff_ms = (pcd_ts - cam_ts["FRONT"]) * 1000.0
+        time_diffs["pcd_vs_cam_FRONT"] = pcd_diff_ms
+
+        # 汇总输出
+        cam_abs_diffs = [abs(v) for k, v in time_diffs.items() if k.startswith("cam_")]
+        seg_abs_diffs = [abs(v) for k, v in time_diffs.items() if k.startswith("seg_")]
+        max_cam_diff = max(cam_abs_diffs) if cam_abs_diffs else 0.0
+        max_seg_diff = max(seg_abs_diffs) if seg_abs_diffs else 0.0
+
+        self.get_logger().info(
+            f"时间差: seg<{max_seg_diff:.1f}ms, pcd<{abs(pcd_diff_ms):.1f}ms, "
+            f"cam间<{max_cam_diff:.1f}ms "
+            f"({', '.join(f'{k}={v:.1f}ms' for k, v in sorted(time_diffs.items()))})")
+        # ---- 帧间时间差测量结束 ----
+
         saved_count = 0
         for direction in CAMERAS:
             dname = DIR_NAMES[direction]

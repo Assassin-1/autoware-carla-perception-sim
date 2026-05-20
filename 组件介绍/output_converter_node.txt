@@ -1,0 +1,19 @@
+输出转换节点：将Autoware标准DetectedObjects格式与PointPainting自定义格式双向转换并发布至对应ROS话题。
+
+## 订阅话题
+- `/perception/object_recognition/tracking/objects` (autoware_perception_msgs/DetectedObjects) — Autoware跟踪模块输出的检测目标列表
+
+## 发布话题
+- `/perception/object_recognition/output/autoware_objects` (DetectedObjects) — Autoware标准格式透传
+- `/perception/object_recognition/output/pointpainting_objects` (PointPaintingOutput) — PointPainting自定义BEV格式
+
+## 核心逻辑
+1. 接收跟踪目标列表（DetectedObjects），直接透传发布到autoware_objects话题
+2. 将每个目标转换为PaintedPoint格式：提取分类标签（取最高置信度类别）、BEV坐标（x/y/z）、尺寸（长宽高）、朝向（四元数转偏航角）、速度
+3. 封装为PointPaintingOutput消息（含header、对象列表、当前性能模式标识）发布到pointpainting_objects话题
+
+## 类别映射
+Autoware分类标签(0-8) → 字符串：unknown, car, truck, bus, trailer, motorcycle, bicycle, pedestrian, animal
+
+## 运行方式
+ros2 run pointpainting_fusion output_converter_node.py

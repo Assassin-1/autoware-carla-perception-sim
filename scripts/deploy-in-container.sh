@@ -52,6 +52,10 @@ fi
 
 cd /workspace
 
+echo "[0/7] 安装Python依赖..."
+pip3 install shapely 2>/dev/null && echo "  ✓ shapely已安装 (精确多边形IoU)" || echo "  ⚠ shapely安装跳过 (已安装或网络不可用)"
+echo ""
+
 echo "[1/7] 创建必要的符号链接..."
 # 创建/root/autoware_data -> /autoware_data的符号链接
 ln -sf /autoware_data /root/autoware_data

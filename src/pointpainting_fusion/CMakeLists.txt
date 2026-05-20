@@ -27,6 +27,10 @@ install(DIRECTORY
 install(PROGRAMS
   nodes/output_converter/output_converter_node.py
   nodes/performance_mode_manager/performance_mode_manager.py
+  nodes/semantic_segmentation/semantic_segmentation_node.py
+  nodes/detection_overlay/detection_overlay_node.py
+  nodes/pointpainting_fusion/point_painting_fusion_node.py
+  nodes/semantic_consistency/semantic_consistency_checker_node.py
   DESTINATION lib/${PROJECT_NAME}
 )
 

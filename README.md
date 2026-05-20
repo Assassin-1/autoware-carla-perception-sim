@@ -77,7 +77,8 @@ cd ~/Carla_0.9.16
 
 使用 `~/autoware-project001` 中的启动脚本（已包含项目挂载 `-v ~/autoware-carla-perception-sim:/autoware-carla-perception-sim:rw`）：
 
-```bash
+```bashros2 launch autoware_launch e2e_simulator.launch.xml map_path:=/autoware_map/Town01 vehicle_model:=sample_vehicle              
+  sensor_model:=carla_sensor_kit simulator_type:=carla 
 cd ~/autoware-project001
 ./start-autoware.sh
 ```
@@ -117,6 +118,7 @@ ros2 launch autoware_launch e2e_simulator.launch.xml \
   sensor_model:=carla_sensor_kit \
   simulator_type:=carla
 ```
+
 
 ### 7. 启动PointPainting感知Pipeline（含语义分割相机）
 
@@ -373,6 +375,47 @@ docker cp $(docker ps -q):/root/semantic_output ~/semantic_output
 # 修复权限（容器内root创建，宿主机用户无写权限）
 sudo chown -R $(id -un):$(id -gn) ~/autoware-carla-perception-sim/synced_output/
 ```
+
+### 多传感器时间对齐验证
+
+CARLA异步仿真模式下，不同传感器数据到达ROS 2话题的时间不同步。`save_by_direction.py` 内置帧间时间差测量，每次保存帧时自动输出各话题时间戳差异：
+
+```bash
+# 容器内运行导出工具，观察日志中的时间差输出
+source /opt/autoware/setup.bash
+python3 /workspace/scripts/save_by_direction.py
+# 每次按 Enter 保存帧时，日志会输出类似：
+#   时间差: seg<4.2ms, pcd<8.7ms, cam间<3.1ms
+#   (cam_FRONT_LEFT_vs_FRONT=1.2ms, cam_BACK_vs_FRONT=2.3ms,
+#    pcd_vs_cam_FRONT=7.8ms, seg_FRONT_vs_cam=3.5ms, ...)
+```
+
+#### 测量指标
+
+| 对比维度 | 典型时间差 | 说明 |
+|---------|----------|------|
+| 语义分割 vs 同方向相机 | **<5ms** | `seg_{方向}_vs_cam`，6路语义分割帧与对应相机帧时间差 |
+| LiDAR点云 vs 参考相机 | **<10ms** | `pcd_vs_cam_FRONT`，LiDAR点云与FRONT相机帧时间差 |
+| 6路相机间 | **<5ms** | `cam_{方向}_vs_FRONT`，其余5路相机与FRONT相机帧时间差 |
+
+#### 时间对齐方法
+
+基于上述测量结果（传感器帧间误差<10ms），PointPainting融合节点采用 **ROS 2 消息时间戳软同步**（`header.stamp`）：
+
+1. **语义节点**（`semantic_segmentation_node.py`）：使用 CARLA 仿真时间戳 `image.timestamp` 填充 `header.stamp`
+2. **融合节点**（`point_painting_fusion_node.py`）：滑动缓冲窗口（30帧）+ 最近邻时间戳匹配（max_diff=50ms）
+3. 每帧点云到达时，在缓冲区内查找与其时间戳最接近的语义帧进行投影融合
+
+```
+CARLA仿真时钟
+  ├── image.timestamp → semantic_segmentation_node → header.stamp → /perception/semantic_segmentation/raw
+  └── snapshot.timestamp → carla_interface → header.stamp → /sensing/lidar/concatenated/pointcloud
+                                    ↓
+          point_painting_fusion_node: _find_closest_semantic(pcd_ts)
+              → 缓冲窗口30帧内最近邻匹配 → 时间差<50ms: 融合; >50ms: 跳过
+```
+
+时间差异常告警阈值：20ms（debug日志）、50ms（warn日志+跳过融合）。
 
 ### PCD点云转PNG图像
 

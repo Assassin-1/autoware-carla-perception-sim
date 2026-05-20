@@ -1,0 +1,29 @@
+性能模式管理器：管理PointPainting感知模块的三种运行模式（精度优先/平衡/速度优先），支持运行时动态切换。
+
+## 功能
+- 加载三种性能模式的YAML配置文件
+- 通过ROS 2参数机制动态切换当前模式
+- 发布当前模式状态到 /perception/performance_mode/current 话题
+
+## 三种模式
+| 模式 | 参数标识 | 分割骨干 | 置信度阈值 | 绘制半径 | 体素尺寸 |
+|------|---------|---------|-----------|---------|---------|
+| 精度优先 | accuracy | ResNet101 | 0.3 | 0.05m | 0.05m |
+| 平衡模式 | balanced | ResNet50 | 0.5 | 0.1m | 0.1m |
+| 速度优先 | speed | MobileNetV2 | 0.7 | 0.15m | 0.2m |
+
+## 配置文件路径
+src/pointpainting_fusion/config/performance_mode/accuracy_mode.yaml
+src/pointpainting_fusion/config/performance_mode/balanced_mode.yaml
+src/pointpainting_fusion/config/performance_mode/speed_mode.yaml
+
+## ROS参数
+- mode: 初始模式 (默认 balanced)
+- config_dir: 配置文件目录路径
+
+## 运行时切换
+ros2 param set /performance_mode_manager mode accuracy
+ros2 param set /performance_mode_manager mode speed
+
+## 运行方式
+ros2 run pointpainting_fusion performance_mode_manager.py --ros-args -p mode:=balanced

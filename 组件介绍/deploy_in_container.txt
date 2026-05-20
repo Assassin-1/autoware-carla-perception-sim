@@ -1,0 +1,22 @@
+容器内部署脚本：在Autoware Docker容器内完成PointPainting模块的符号链接、编译和环境加载。
+
+## 执行流程（7步）
+1. 创建符号链接 /root/autoware_data → /autoware_data
+2. 加载Autoware环境 (source install/setup.bash)
+3. 配置Git安全目录 (git config safe.directory)
+4. 链接模块源码到workspace/src (symlink pointpainting_fusion + carla_sensor_extension)
+5. 检查colcon包列表确认链接成功
+6. colcon编译 (--packages-select pointpainting_fusion carla_sensor_extension)
+7. 重新加载环境 (source install/setup.bash)
+
+## 参数
+- --python-only: 仅编译Python包(pointpainting_fusion)，跳过C++包(carla_sensor_extension)
+
+## 运行方式（容器内）
+source /opt/autoware/setup.bash
+/autoware-carla-perception-sim/scripts/deploy-in-container.sh
+/autoware-carla-perception-sim/scripts/deploy-in-container.sh --python-only
+
+## 前提
+- 容器内/autoware-carla-perception-sim已挂载
+- Autoware预编译环境可source

@@ -93,7 +93,13 @@ class PerformanceModeManager(Node):
         config = self.mode_configs.get(mode, {})
 
         self.get_logger().info(f'Applying {mode} mode configuration')
-        self.get_logger().debug(f'PointPainting mode config: {config}')
+
+        # 发布当前模式（其他节点订阅）
+        mode_msg = String()
+        mode_msg.data = mode
+        self.mode_pub.publish(mode_msg)
+
+        self.get_logger().info(f'Mode [{mode}] applied and published')
 
 
 def main(args=None):

@@ -41,15 +41,16 @@ class DetectionEvaluator(Node):
         self.eval_duration = eval_duration
         self.start_time = None
         self.results = []  # 每帧: {detections, ground_truth, frame_id}
-        self.get_logger().info(
-            "订阅: painted_objects / centerpoint / clustering 检测话题")
 
-        # 订阅所有可能的检测话题
-        det_topics = [
-            "/perception/object_recognition/detection/painted_objects",
-            "/perception/object_recognition/detection/centerpoint/objects",
-            "/perception/object_recognition/detection/clustering/objects",
-        ]
+        # 自动发现检测话题（优先），手动列表作为fallback
+        det_topics = self._discover_detection_topics()
+        if not det_topics:
+            det_topics = [
+                "/perception/object_recognition/detection/painted_objects",
+                "/perception/object_recognition/detection/centerpoint/objects",
+                "/perception/object_recognition/detection/clustering/objects",
+            ]
+        self.get_logger().info(f"检测话题: {', '.join(det_topics)}")
         dt_qos = rclpy.qos.QoSProfile(
             reliability=rclpy.qos.ReliabilityPolicy.BEST_EFFORT,
             durability=rclpy.qos.DurabilityPolicy.VOLATILE, depth=10)
@@ -67,6 +68,19 @@ class DetectionEvaluator(Node):
             self._on_pcd, lidar_qos)
 
         self.get_logger().info(f"评估器已就绪，将持续{self.eval_duration}秒")
+
+    def _discover_detection_topics(self):
+        """通过 ros2 topic list 自动发现检测话题"""
+        import subprocess
+        try:
+            result = subprocess.run(
+                ["ros2", "topic", "list"], capture_output=True, text=True, timeout=5)
+            topics = result.stdout.strip().split("\n")
+            pattern = "/perception/object_recognition/detection/"
+            return sorted([t for t in topics if pattern in t and "/objects" in t
+                           and "/validation" not in t])
+        except Exception:
+            return []
 
     def _on_pcd(self, msg):
         self.latest_pcd = msg

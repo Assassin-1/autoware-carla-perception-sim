@@ -1,0 +1,27 @@
+毫米波雷达数据发布节点（C++）：将CARLA仿真的毫米波雷达原始检测数据转换为ROS 2标准PointCloud2格式并发布。
+
+## 功能
+- 从CARLA雷达话题接收检测点数据
+- 转换为sensor_msgs/PointCloud2标准格式
+- 以可靠QoS策略发布到Autoware感知模块期望的sensing话题
+
+## ROS参数
+| 参数 | 默认值 | 说明 |
+|------|--------|------|
+| radar_id | RADAR_FRONT | 雷达标识符 |
+| frame_id | RADAR_FRONT | 坐标系ID |
+| input_topic | /carla/radar/front | CARLA原始数据话题 |
+| output_topic | /sensing/radar/front/raw | 发布话题 |
+| publish_rate | 10.0 | 发布频率(Hz) |
+
+## 三路雷达配置
+通过参数覆盖实现三个雷达实例：
+- RADAR_FRONT: 测距100m, FOV 90°×25°, 10000点/秒
+- RADAR_FRONT_LEFT: 测距80m, FOV 70°×25°, 8000点/秒
+- RADAR_FRONT_RIGHT: 测距80m, FOV 70°×25°, 8000点/秒
+
+## 编译方式
+colcon build --packages-select carla_sensor_extension
+
+## 运行方式
+ros2 run carla_sensor_extension radar_publisher --ros-args -p radar_id:=RADAR_FRONT
