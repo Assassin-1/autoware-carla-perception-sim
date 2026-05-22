@@ -34,7 +34,12 @@ autoware-carla-perception-sim/
 │       ├── config/                   # 传感器标定配置
 │       └── src/                      # C++雷达发布节点
 │
+├── docs/                              # 文档
+│   └── VERIFICATION.md                  # 验证方法与原理说明
+│
 ├── scripts/                           # 辅助脚本
+│   ├── verify-all.sh                    # 一键验证（时间对齐+检测器+评估+语义）
+│   ├── verify-centerpoint.sh            # CenterPoint 5步检查
 │   ├── deploy-in-container.sh         # 容器内部署
 │   ├── deploy-all.sh                  # 一键部署所有数据
 │   ├── deploy-lidar-centerpoint.sh    # 部署LiDAR模型
@@ -47,6 +52,8 @@ autoware-carla-perception-sim/
 │   ├── pcd_to_png.py                  # PCD点云转PNG鸟瞰图
 │   └── spawn_semantic_camera.py       # 单路语义相机（旧版）
 │
+├── docs/                              # 详细文档
+│   └── VERIFICATION.md                  # 验证方法与原理说明
 ├── 组件介绍/                           # 各组件详细说明文档
 ├── 导出.txt                            # 数据导出方法
 ├── 环境部署.txt                        # Docker部署环境章节
@@ -469,6 +476,21 @@ cat /workspace/eval_report.json
 - 总体质量评级：F1≥0.7良好、0.5-0.7一般、<0.5较差
 
 无shapely库时使用中心点距离近似IoU，安装 `pip3 install shapely` 可获得精确多边形IoU。
+
+### 系统验证
+
+一键运行全部验证：
+
+```bash
+bash /workspace/scripts/verify-all.sh
+```
+
+最新验证结果见 `verification_report.md`（自动生成）。
+验证内容和原理详见 `docs/VERIFICATION.md`，覆盖：
+- 多传感器时间对齐（帧间时间差<10ms）
+- CenterPoint 检测器升级（5步自动检查）
+- 3D 检测精度评估（Precision/Recall/F1/IoU）
+- PointPainting 语义增强（距离分层 boost 统计）
 
 ## 许可证
 

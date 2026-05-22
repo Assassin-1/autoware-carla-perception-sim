@@ -1,11 +1,27 @@
 #!/usr/bin/env python3
 """
-在CARLA中生成交通参与者（车辆+行人），辅助感知测试。
+CARLA 交通参与者生成脚本 — 为感知测试生成 NPC 车辆和行人。
 
 用法:
-  python3 spawn_traffic.py [--host 127.0.0.1] [--cars 20] [--walkers 30]
+  # 随机位置生成 20 车 + 30 行人
+  python3 spawn_traffic.py --cars 20 --walkers 30
 
-自动设置车辆自动驾驶和行人随机行走。
+  # 仅在 ego 车辆 50m 范围内生成 (用于 3D 检测评估)
+  python3 spawn_traffic.py --cars 5 --walkers 0 --near-ego
+
+  # 清空旧 NPC 后生成
+  python3 spawn_traffic.py --cars 10 --walkers 10 --clean
+
+工作原理:
+  1. 连接 CARLA 并临时退出同步模式 (避免 spawn_actor 超时)
+  2. 按出生点生成车辆 (随机型号, 开启自动驾驶)
+  3. 按随机导航点生成行人 (AI控制器 + 随机行走)
+  4. 恢复 CARLA 同步模式
+  5. 等待 Ctrl+C (行人定期更换目标)
+
+NPC 属性:
+  车辆: role_name="traffic", autopilot=on, 随机品牌型号
+  行人: role_name="traffic", 随机行走, 30%概率每5秒更换目标
 """
 
 import argparse
