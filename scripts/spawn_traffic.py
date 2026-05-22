@@ -20,11 +20,45 @@ except ImportError:
     sys.exit(1)
 
 
-def spawn_vehicles(client, count):
-    """生成指定数量的车辆，开启自动驾驶"""
+def _exit_sync_mode(world):
+    """临时退出CARLA同步模式，返回是否曾经同步。"""
+    settings = world.get_settings()
+    was_sync = settings.synchronous_mode
+    if was_sync:
+        settings.synchronous_mode = False
+        world.apply_settings(settings)
+        time.sleep(0.5)  # 等待carla_interface的tick周期使设置生效
+    return was_sync
+
+
+def _restore_sync_mode(world, was_sync, fixed_delta=0.05):
+    """恢复CARLA同步模式"""
+    if was_sync:
+        settings = world.get_settings()
+        settings.synchronous_mode = True
+        settings.fixed_delta_seconds = fixed_delta
+        world.apply_settings(settings)
+
+
+def spawn_vehicles(client, count, near_ego=False, max_dist=50.0):
+    """生成指定数量的车辆，开启自动驾驶。near_ego: 仅在ego附近生成"""
     world = client.get_world()
+    was_sync = _exit_sync_mode(world)
+
     bp_lib = world.get_blueprint_library()
     spawn_pts = world.get_map().get_spawn_points()
+
+    if near_ego:
+        ego_loc = None
+        for a in world.get_actors():
+            if 'vehicle' in a.type_id and a.attributes.get('role_name') == 'ego_vehicle':
+                ego_loc = a.get_transform().location
+                break
+        if ego_loc:
+            spawn_pts = [sp for sp in spawn_pts
+                         if sp.location.distance(ego_loc) < max_dist]
+            print(f"ego附近{max_dist}m内: {len(spawn_pts)} 个出生点")
+
     random.shuffle(spawn_pts)
 
     vehicle_bps = [b for b in bp_lib.filter("vehicle.*") if not b.id.endswith("2")]
@@ -94,6 +128,7 @@ def main():
     parser.add_argument("--port", type=int, default=2000)
     parser.add_argument("--cars", type=int, default=20, help="车辆数量 (默认20)")
     parser.add_argument("--walkers", type=int, default=30, help="行人数量 (默认30)")
+    parser.add_argument("--near-ego", action="store_true", help="仅在ego车辆附近生成 (距50m内)")
     parser.add_argument("--clean", action="store_true", help="先清空所有交通参与者再生成")
     args = parser.parse_args()
 
@@ -101,19 +136,39 @@ def main():
     client.set_timeout(30.0)
     world = client.get_world()
 
+    # 退出同步模式以便执行操作
+    was_sync = _exit_sync_mode(world)
+
     # 清空现有NPC
     if args.clean:
         actors = world.get_actors()
         for actor in actors:
-            if "traffic" in actor.attributes.get("role_name", ""):
+            role = actor.attributes.get("role_name", "")
+            if "traffic" in role:
                 actor.destroy()
-        for actor in actors:
+        for actor in world.get_actors():
             if actor.type_id.startswith("walker"):
                 actor.destroy()
+        # 清理多余ego车辆（保留有传感器附着的那个）
+        egos = [(a, len([s for s in world.get_actors()
+                if 'sensor' in s.type_id and s.is_alive
+                and hasattr(s, 'parent') and s.parent is not None
+                and s.parent.id == a.id]))
+                for a in world.get_actors()
+                if 'vehicle' in a.type_id and a.attributes.get('role_name') == 'ego_vehicle']
+        egos.sort(key=lambda x: x[1], reverse=True)
+        for a, n in egos[1:]:
+            a.destroy()
+            print(f"  已清理额外ego (传感器数={n})")
+        if egos:
+            print(f"  保留ego: 传感器数={egos[0][1]}")
         print("已清空现有NPC")
 
-    vehicles = spawn_vehicles(client, args.cars)
+    vehicles = spawn_vehicles(client, args.cars, near_ego=args.near_ego)
     walkers, controllers = spawn_walkers(client, args.walkers)
+
+    # 恢复同步模式
+    _restore_sync_mode(world, was_sync)
 
     total = len(vehicles) + len(walkers)
     print(f"\n共生成 {len(vehicles)} 辆车 + {len(walkers)} 个行人 = {total} 个交通参与者")

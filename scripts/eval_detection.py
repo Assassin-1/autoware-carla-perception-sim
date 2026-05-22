@@ -78,7 +78,8 @@ class DetectionEvaluator(Node):
             topics = result.stdout.strip().split("\n")
             pattern = "/perception/object_recognition/detection/"
             return sorted([t for t in topics if pattern in t and "/objects" in t
-                           and "/validation" not in t])
+                           and "/validation" not in t and "/debug" not in t
+                           and "/feature" not in t and t.endswith("/objects")])
         except Exception:
             return []
 
@@ -184,13 +185,15 @@ class DetectionEvaluator(Node):
         gt = []
         ego_tf = None
         was_sync = False
+        orig_fixed_delta = 0.05
         try:
             settings = self.world.get_settings()
             was_sync = settings.synchronous_mode
+            orig_fixed_delta = settings.fixed_delta_seconds
             if was_sync:
                 settings.synchronous_mode = False
                 self.world.apply_settings(settings)
-                time.sleep(0.3)
+                time.sleep(0.5)  # 等待carla_interface的tick周期使设置生效
         except Exception:
             pass
 
@@ -201,8 +204,8 @@ class DetectionEvaluator(Node):
                 tid = actor.type_id
                 role = actor.attributes.get("role_name", "")
                 # 跳过ego车辆，但提取hero位姿用于坐标变换
-                if role in ("hero", "ego", "rviz"):
-                    if role == "hero" and ego_tf is None:
+                if role in ("hero", "ego", "rviz", "ego_vehicle"):
+                    if role in ("hero", "ego_vehicle") and ego_tf is None:
                         t = actor.get_transform()
                         ego_tf = (t.location.x, t.location.y, t.location.z,
                                   math.radians(t.rotation.yaw))
@@ -267,6 +270,7 @@ class DetectionEvaluator(Node):
         if was_sync:
             try:
                 settings.synchronous_mode = True
+                settings.fixed_delta_seconds = orig_fixed_delta
                 self.world.apply_settings(settings)
             except Exception:
                 pass
