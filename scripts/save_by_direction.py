@@ -110,6 +110,17 @@ class DirectionSyncedSaver(Node):
         self.create_subscription(PointCloud2, "/sensing/lidar/concatenated/pointcloud",
                                  self._on_pcd, lidar_qos)
 
+        # ── CARLA 连接 (用于查询目标距离) ──
+        try:
+            import carla
+            self.carla_client = carla.Client("localhost", 2000)
+            self.carla_client.set_timeout(3.0)
+            self.carla_world = self.carla_client.get_world()
+            self.get_logger().info("CARLA 距离查询已就绪")
+        except Exception:
+            self.carla_client = None
+            self.get_logger().warn("CARLA 不可用，距离日志将跳过")
+
         self.get_logger().info(f"6路相机 + 语义分割 + 检测叠加 + LiDAR 已就绪")
         self.get_logger().info(f"输出目录: {self.base_dir}")
         self.get_logger().info("按 Enter 保存当前帧（6个方向），按 q+Enter 退出")
@@ -131,6 +142,64 @@ class DirectionSyncedSaver(Node):
 
     def _on_pcd(self, msg):
         self.latest_pcd = msg
+
+    def _query_distances(self):
+        """从 CARLA 查询各方向相机视野内目标距离。
+        返回 {direction: [(name, distance_m, world_xy), ...]}"""
+        result = {d: [] for d in CAMERAS}
+        if self.carla_client is None:
+            return result
+        try:
+            import math, carla
+            world = self.carla_world
+            # 获取 ego 车辆位姿
+            ego = None
+            for a in world.get_actors():
+                if "vehicle" in a.type_id and a.attributes.get("role_name", "") in ("ego_vehicle", "hero"):
+                    ego = a; break
+            if ego is None:
+                return result
+            et = ego.get_transform()
+            el = et.location
+            eyaw = math.radians(et.rotation.yaw)
+
+            # 获取所有 traffic NPC
+            npcs = []
+            for a in world.get_actors():
+                if "vehicle" in a.type_id and "traffic" in a.attributes.get("role_name", ""):
+                    loc = a.get_transform().location
+                    d = math.sqrt((loc.x - el.x)**2 + (loc.y - el.y)**2)
+                    name = a.type_id.split(".")[-1][:12]
+                    npcs.append((name, loc.x, loc.y, loc.z, d))
+            if not npcs:
+                return result
+
+            # 变换到 base_link
+            cos_y, sin_y = math.cos(-eyaw), math.sin(-eyaw)
+            bl_npcs = []
+            for name, wx, wy, wz, d in npcs:
+                dx = wx - el.x; dy = wy - el.y
+                bx = cos_y * dx - sin_y * dy
+                by = sin_y * dx + cos_y * dy
+                bl_npcs.append((name, bx, by, wz - el.z, d, wx, wy))
+
+            # 每方向判断 NPC 是否在 FOV 内
+            for direction, cfg in CAMERAS.items():
+                cam_x = cfg["x"] - 1.425  # WHEELBASE_HALF
+                cam_yaw = math.radians(cfg["yaw"])
+                cos_c, sin_c = math.cos(-cam_yaw), math.sin(-cam_yaw)
+                half_fov = math.radians(cfg["fov"] / 2.0)
+                for name, bx, by, bz, d, wx, wy in bl_npcs:
+                    dx = bx - cam_x; dy = by - cfg["y"]
+                    xc = cos_c * dx - sin_c * dy  # 相机前方距离
+                    yc = sin_c * dx + cos_c * dy  # 侧向距离
+                    if xc > 0.5:  # 在相机前方
+                        angle = math.atan2(abs(yc), xc)
+                        if angle < half_fov:
+                            result[direction].append((name, d, wx, wy))
+        except Exception as e:
+            self.get_logger().debug(f"距离查询失败: {e}")
+        return result
 
     def save_current_frame(self):
         # 检查数据完整性
@@ -192,6 +261,10 @@ class DirectionSyncedSaver(Node):
             f"({', '.join(f'{k}={v:.1f}ms' for k, v in sorted(time_diffs.items()))})")
         # ---- 帧间时间差测量结束 ----
 
+        # ---- 目标距离查询 ----
+        dist_data = self._query_distances()
+        # ---- 目标距离查询结束 ----
+
         saved_count = 0
         for direction in CAMERAS:
             dname = DIR_NAMES[direction]
@@ -220,6 +293,15 @@ class DirectionSyncedSaver(Node):
                 overlay_img = self.bridge.imgmsg_to_cv2(
                     self.latest_overlays[direction], "bgr8")
                 cv2.imwrite(str(folder / f"overlay_{ts_str}.png"), overlay_img)
+
+            # 目标距离日志 (该方向FOV内的NPC)
+            npcs = dist_data.get(direction, [])
+            if npcs:
+                log_path = folder / f"distances_{ts_str}.txt"
+                lines = [f"# {direction} 方向识别的目标距离", f"# 时间戳: {ts_str}"]
+                for name, d, wx, wy in sorted(npcs, key=lambda x: x[1]):
+                    lines.append(f"  {name}: {d:.1f}m  world=({wx:.0f},{wy:.0f})")
+                log_path.write_text("\n".join(lines))
 
             saved_count += 1
 
