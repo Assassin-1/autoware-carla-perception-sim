@@ -47,11 +47,23 @@ class PerformanceModeManager(Node):
         self.declare_parameter('config_dir', '')
 
         # ── 配置文件路径 ──
+        # 自动检测容器内/宿主机的项目路径，避免硬编码路径失效
         config_dir = self.get_parameter('config_dir').value
         if not config_dir:
-            # 默认指向项目 config 目录
-            config_dir = ('/home/ryan/autoware-carla-perception-sim/'
-                          'src/pointpainting_fusion/config/performance_mode')
+            candidates = [
+                '/workspace/src/pointpainting_fusion/config/performance_mode',
+                '/autoware-carla-perception-sim/src/pointpainting_fusion/config/performance_mode',
+                os.path.expanduser('~/autoware-carla-perception-sim/src/pointpainting_fusion/config/performance_mode'),
+            ]
+            config_dir = ''
+            for c in candidates:
+                if os.path.isdir(c):
+                    config_dir = c
+                    break
+            if not config_dir:
+                # 最终回退：尝试从自身文件位置推导
+                config_dir = str(Path(__file__).resolve().parent.parent.parent /
+                                 'config' / 'performance_mode')
         self.config_dir = Path(config_dir)
 
         # ── 加载所有模式配置 ──

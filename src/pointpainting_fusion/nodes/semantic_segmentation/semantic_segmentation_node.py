@@ -1,22 +1,22 @@
 #!/usr/bin/env python3
 """
-语义分割相机节点 - 在CARLA中生成语义分割相机并实时发布。
+语义分割相机节点 - 在CARLA中生成6路语义分割相机并实时发布。
 
-发布话题:
-  /perception/semantic_segmentation/image  — CityScapes调色板彩色图
-  /perception/semantic_segmentation/raw    — 原始标签灰度图 (mono8, CARLA tag 0-23)
-  /perception/semantic_segmentation/camera_info — 相机内参
+发布话题（6路方向话题 + 前向兼容）:
+  /perception/semantic_segmentation/{FRONT,...}/image    — CityScapes调色板彩色图
+  /perception/semantic_segmentation/{FRONT,...}/raw      — 原始标签灰度图
+  /perception/semantic_segmentation/image               — （前向兼容）FRONT彩色图
+  /perception/semantic_segmentation/raw                 — （前向兼容）FRONT灰度图
+  /perception/semantic_segmentation/camera_info          — FRONT相机内参
 
 发布TF:
-  base_link → semantic_camera/camera_optical_link (静态)
+  base_link → semantic_camera_{DIR}/camera_optical_link (6路静态TF)
 
+相机位置: 与CARLA原生RGB相机完全一致 (基于sensor_kit_calibration.yaml)
 参数:
   host: CARLA主机 (默认 127.0.0.1)
   port: CARLA端口 (默认 2000)
   fps: 发布帧率 (默认 10.0)
-  width: 图像宽度 (默认 1920)
-  height: 图像高度 (默认 1080)
-  fov: 视场角 (默认 90.0)
 """
 
 import math
@@ -38,6 +38,19 @@ except ImportError:
 # 12=pedestrian, 13=rider, 14=car, 15=truck, 16=bus, 18=motorcycle, 19=bicycle
 CARLA_TRAFFIC_TAGS = {12: 7, 13: 7, 14: 1, 15: 2, 16: 3, 18: 5, 19: 6}
 # 映射到Autoware: 1=car,2=truck,3=bus,5=motorcycle,6=bicycle,7=pedestrian
+
+# 坐标变换: x_carla = x_base - wheelbase/2 (=1.425m)
+WHEELBASE_HALF = 1.425
+
+# 6相机外参 (base_link坐标, 来源: sensor_kit_calibration.yaml)
+CAMERA_CONFIGS = {
+    "FRONT":       {"x": 2.225, "y":  0.000, "z": 1.600, "yaw":    0.0, "fov": 70.0},
+    "FRONT_LEFT":  {"x": 1.695, "y": -0.550, "z": 1.600, "yaw":  -55.0, "fov": 70.0},
+    "FRONT_RIGHT": {"x": 1.695, "y":  0.550, "z": 1.600, "yaw":   55.0, "fov": 70.0},
+    "BACK":        {"x":-0.575, "y":  0.000, "z": 1.600, "yaw":  180.0, "fov":110.0},
+    "BACK_LEFT":   {"x": 1.105, "y": -0.550, "z": 1.600, "yaw": -110.0, "fov": 70.0},
+    "BACK_RIGHT":  {"x": 1.105, "y":  0.550, "z": 1.600, "yaw":  110.0, "fov": 70.0},
+}
 
 
 class SemanticSegmentationNode(Node):
@@ -67,17 +80,26 @@ class SemanticSegmentationNode(Node):
         self.frame_count = 0
         self.bridge = CvBridge()
 
-        # ---- 发布者 ----
-        self.pub_color = self.create_publisher(Image, "/perception/semantic_segmentation/image", 10)
-        self.pub_raw = self.create_publisher(Image, "/perception/semantic_segmentation/raw", 10)
+        # ---- 发布者（6路方向 + 前向兼容）----
+        self.pub_color = {}    # 方向 → publisher
+        self.pub_raw = {}      # 方向 → publisher
+        for direction in CAMERA_CONFIGS:
+            self.pub_color[direction] = self.create_publisher(
+                Image, f"/perception/semantic_segmentation/{direction}/image", 10)
+            self.pub_raw[direction] = self.create_publisher(
+                Image, f"/perception/semantic_segmentation/{direction}/raw", 10)
+        # 前向兼容: FRONT 同步到无方向前缀的话题
+        self.pub_color_flat = self.create_publisher(Image, "/perception/semantic_segmentation/image", 10)
+        self.pub_raw_flat = self.create_publisher(Image, "/perception/semantic_segmentation/raw", 10)
         self.pub_camera_info = self.create_publisher(CameraInfo, "/perception/semantic_segmentation/camera_info", 10)
 
-        # ---- 发布静态TF (base_link → semantic_camera/camera_optical_link) ----
+        # ---- 发布6路静态TF ----
         self.tf_broadcaster = tf2_ros.StaticTransformBroadcaster(self)
-        self._publish_static_tf()
+        for direction in CAMERA_CONFIGS:
+            self._publish_static_tf(direction)
 
-        # ---- 发布CameraInfo ----
-        self._publish_camera_info(width, height, fov)
+        # ---- 发布FRONT CameraInfo ----
+        self._publish_camera_info(width, height, CAMERA_CONFIGS["FRONT"]["fov"])
 
         # ---- CARLA连接和相机生成 ----
         self.get_logger().info(f"连接CARLA {host}:{port}...")
@@ -95,6 +117,7 @@ class SemanticSegmentationNode(Node):
             time.sleep(0.5)
 
         self.get_logger().info("等待ego车辆生成...")
+        self.ego_vehicle = None
         ego_vehicle = None
         for _ in range(120):
             for actor in world.get_actors():
@@ -111,25 +134,66 @@ class SemanticSegmentationNode(Node):
             time.sleep(0.5)
 
         if not ego_vehicle:
-            actors = list(world.get_actors())
-            self.get_logger().error(f"未找到车辆。CARLA中共有 {len(actors)} 个actor")
-            for a in actors[:20]:
-                self.get_logger().error(f"  {a.type_id}")
-            raise RuntimeError("No ego vehicle found")
+            # 回退：自动生成一辆测试车，避免因 CARLA 无 ego 车辆而崩溃
+            self.get_logger().warn("未找到 ego 车辆，自动生成测试车辆...")
+            import random
+            bp_lib_fallback = world.get_blueprint_library()
+            spawn_pts = world.get_map().get_spawn_points()
+            if not spawn_pts:
+                raise RuntimeError("无可用出生点且未找到 ego 车辆")
+            bp = bp_lib_fallback.find("vehicle.tesla.model3")
+            bp.set_attribute("role_name", "hero")
+            random.shuffle(spawn_pts)
+            for sp in spawn_pts:
+                try:
+                    ego_vehicle = world.spawn_actor(bp, sp)
+                    break
+                except RuntimeError:
+                    continue
+            if not ego_vehicle:
+                actors = list(world.get_actors())
+                self.get_logger().error(f"未找到车辆且无法生成。CARLA中共有 {len(actors)} 个actor")
+                raise RuntimeError("No ego vehicle found and spawn failed")
+            self.get_logger().info(f"已生成测试车辆: {ego_vehicle.type_id}")
+            self._own_vehicle = True
+        else:
+            self._own_vehicle = False
 
+        self.ego_vehicle = ego_vehicle
         self.get_logger().info(f"ego车辆: {ego_vehicle.type_id}")
 
         bp_lib = world.get_blueprint_library()
-        seg_bp = bp_lib.find("sensor.camera.semantic_segmentation")
-        seg_bp.set_attribute("image_size_x", str(width))
-        seg_bp.set_attribute("image_size_y", str(height))
-        seg_bp.set_attribute("fov", str(fov))
-        seg_bp.set_attribute("sensor_tick", str(1.0 / fps))
+        # 生成6路语义分割相机
+        self.cameras = []
+        for direction, cfg in CAMERA_CONFIGS.items():
+            x_car = cfg["x"] - WHEELBASE_HALF
+            y_car = cfg["y"]
+            z_car = cfg["z"]
+            yaw_deg = cfg["yaw"]
+            fov_dir = cfg["fov"]
 
-        transform = carla.Transform(carla.Location(x=1.5, y=0.0, z=2.4))
-        self.camera = world.spawn_actor(seg_bp, transform, attach_to=ego_vehicle)
-        self.camera.listen(self._on_image)
-        self.get_logger().info(f"语义分割相机已启动 @ {fps}FPS")
+            seg_bp = bp_lib.find("sensor.camera.semantic_segmentation")
+            seg_bp.set_attribute("image_size_x", str(width))
+            seg_bp.set_attribute("image_size_y", str(height))
+            seg_bp.set_attribute("fov", str(fov_dir))
+            seg_bp.set_attribute("sensor_tick", str(1.0 / fps))
+
+            cam_tf = carla.Transform(
+                carla.Location(x=x_car, y=y_car, z=z_car),
+                carla.Rotation(pitch=0.0, yaw=yaw_deg, roll=0.0))
+            camera = world.spawn_actor(seg_bp, cam_tf, attach_to=ego_vehicle)
+
+            # 闭包捕获方向名
+            def make_cb(cam, d):
+                def callback(image):
+                    self._on_image(image, d)
+                return callback
+            camera.listen(make_cb(camera, direction))
+            self.cameras.append(camera)
+            self.get_logger().info(
+                f"  {direction}: ({x_car:.2f},{y_car:.2f},{z_car:.2f}) yaw={yaw_deg}°")
+
+        self.get_logger().info(f"6路语义分割相机已启动 @ {fps}FPS")
 
         # 恢复E2E同步模式
         if was_sync:
@@ -137,16 +201,17 @@ class SemanticSegmentationNode(Node):
             world.apply_settings(settings)
             self.get_logger().info("已恢复CARLA同步模式")
 
-    def _publish_static_tf(self):
-        """发布 base_link → semantic_camera/camera_optical_link 静态TF"""
+    def _publish_static_tf(self, direction="FRONT"):
+        """发布 base_link → semantic_camera_{DIR}/camera_optical_link 静态TF"""
+        cfg = CAMERA_CONFIGS.get(direction, CAMERA_CONFIGS["FRONT"])
+        x_car = cfg["x"] - WHEELBASE_HALF
         t = TransformStamped()
         t.header.stamp = self.get_clock().now().to_msg()
         t.header.frame_id = "base_link"
-        t.child_frame_id = "semantic_camera/camera_optical_link"
-        # 语义相机位于车辆前挡风玻璃: x=1.5, y=0, z=2.4
-        t.transform.translation.x = 1.5
-        t.transform.translation.y = 0.0
-        t.transform.translation.z = 2.4
+        t.child_frame_id = f"semantic_camera_{direction}/camera_optical_link"
+        t.transform.translation.x = x_car
+        t.transform.translation.y = cfg["y"]
+        t.transform.translation.z = cfg["z"]
         # ROS body (x前,y左,z上) → camera optical (z前,x右,y下)
         # roll=-pi/2, pitch=0, yaw=-pi/2
         cy = math.cos(-math.pi / 4)
@@ -190,12 +255,20 @@ class SemanticSegmentationNode(Node):
         publish_once()
         self.get_logger().info(f"CameraInfo已发布: {width}x{height}, fx={fx:.1f}")
 
-    def _on_image(self, image):
+    def _on_image(self, image, direction="FRONT"):
         self.frame_count += 1
+
+        # ★ 先提取原始标签（RED通道），再转换调色板 ★
+        # CARLA 语义分割 raw_data 为 BGRA 格式，R 通道 = 语义标签 (0-23)
+        raw_bgra = np.frombuffer(image.raw_data, dtype=np.uint8)
+        raw_bgra = raw_bgra.reshape((self.height, self.width, 4))
+        raw_label = raw_bgra[:, :, 2].copy()  # R 通道 = CARLA tag
+
+        # 转换为 CityScapes 调色板彩色图用于可视化
         image.convert(carla.ColorConverter.CityScapesPalette)
-        raw = np.frombuffer(image.raw_data, dtype=np.uint8)
-        raw = raw.reshape((self.height, self.width, 4))
-        bgr = raw[:, :, :3]
+        raw_color = np.frombuffer(image.raw_data, dtype=np.uint8)
+        raw_color = raw_color.reshape((self.height, self.width, 4))
+        bgr = raw_color[:, :, :3]
 
         # 使用 CARLA 仿真时间戳 (image.timestamp 为仿真秒数，float)
         carla_ts = image.timestamp
@@ -203,24 +276,36 @@ class SemanticSegmentationNode(Node):
         stamp_nanosec = int((carla_ts - stamp_sec) * 1e9)
         now = rclpy.time.Time(seconds=stamp_sec, nanoseconds=stamp_nanosec).to_msg()
 
+        frame_id = f"semantic_camera_{direction}/camera_optical_link"
+
         msg_color = self.bridge.cv2_to_imgmsg(bgr, encoding="bgr8")
         msg_color.header.stamp = now
-        msg_color.header.frame_id = "semantic_camera/camera_optical_link"
-        self.pub_color.publish(msg_color)
+        msg_color.header.frame_id = frame_id
+        self.pub_color[direction].publish(msg_color)
 
-        raw_label = raw[:, :, 2].copy()
         msg_raw = self.bridge.cv2_to_imgmsg(raw_label, encoding="mono8")
         msg_raw.header.stamp = now
-        msg_raw.header.frame_id = "semantic_camera/camera_optical_link"
-        self.pub_raw.publish(msg_raw)
+        msg_raw.header.frame_id = frame_id
+        self.pub_raw[direction].publish(msg_raw)
+
+        # 前向兼容：FRONT 同步到无方向前缀的旧话题
+        if direction == "FRONT":
+            self.pub_color_flat.publish(msg_color)
+            self.pub_raw_flat.publish(msg_raw)
 
         if self.frame_count % 30 == 0:
-            self.get_logger().info(f"已发布 {self.frame_count} 帧")
+            self.get_logger().info(f"已发布 {self.frame_count} 帧 (6路)")
 
     def close(self):
-        if hasattr(self, "camera"):
-            self.camera.destroy()
-            self.get_logger().info("语义分割相机已销毁")
+        if hasattr(self, "cameras"):
+            for cam in self.cameras:
+                if cam.is_alive:
+                    cam.destroy()
+            self.get_logger().info(f"6路语义分割相机已销毁")
+        if hasattr(self, "_own_vehicle") and self._own_vehicle:
+            if hasattr(self, "ego_vehicle") and self.ego_vehicle.is_alive:
+                self.ego_vehicle.destroy()
+                self.get_logger().info("自建测试车辆已销毁")
 
 
 def main():
@@ -234,3 +319,7 @@ def main():
         node.close()
         node.destroy_node()
         rclpy.shutdown()
+
+
+if __name__ == "__main__":
+    main()

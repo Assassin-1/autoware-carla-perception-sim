@@ -14,12 +14,13 @@
 
 输出目录结构:
   ~/synced_output/
-    ├── 前视_FRONT/       ← 原始图像 + 语义分割图 + 点云
-    ├── 左前_FRONT_LEFT/   ← 原始图像 + 点云（语义分割仅前视有）
+    ├── 前视_FRONT/       ← 原始图像 + 语义分割图 + 检测叠加图 + 点云
+    ├── 左前_FRONT_LEFT/
     ├── 右前_FRONT_RIGHT/
     ├── 后视_BACK/
     ├── 左后_BACK_LEFT/
     └── 右后_BACK_RIGHT/
+每帧保存: cam_{ts}.png, seg_{ts}.png, overlay_{ts}.png, pcd_{ts}.pcd
 
 用法（容器内，E2E仿真+语义相机运行中）:
   source /opt/autoware/setup.bash
@@ -61,7 +62,11 @@ class DirectionSyncedSaver(Node):
 
         self.latest_cams = {d: None for d in CAMERAS}
         self.latest_segs = {d: None for d in CAMERAS}
+        self.latest_overlays = {d: None for d in CAMERAS}
         self.latest_pcd = None
+        # Pipeline 直连语义话题（无方向前缀，作为回退）
+        self.latest_flat_seg_color = None  # /perception/semantic_segmentation/image
+        self.latest_flat_seg_raw = None    # /perception/semantic_segmentation/raw
 
         self.base_dir = Path.home() / "synced_output"
         self.base_dir.mkdir(parents=True, exist_ok=True)
@@ -80,11 +85,23 @@ class DirectionSyncedSaver(Node):
                                      lambda m, d=direction: self._on_cam(m, d),
                                      cam_qos)
 
-        # 订阅6路语义分割图
+        # 订阅6路语义分割图（独立脚本 spawn_semantic_camera_ros.py 发布）
         for direction in CAMERAS:
             self.create_subscription(
                 Image, f"/perception/semantic_segmentation/{direction}/image",
                 lambda m, d=direction: self._on_seg(m, d), 10)
+        # 订阅Pipeline直连语义话题（无方向前缀，作为回退）
+        self.create_subscription(Image, "/perception/semantic_segmentation/image",
+                                 self._on_flat_seg_color, 10)
+        self.create_subscription(Image, "/perception/semantic_segmentation/raw",
+                                 self._on_flat_seg_raw, 10)
+        # 订阅6路检测框叠加图（含目标距离标注）
+        # 使用RELIABLE + KEEP_LAST(10)匹配发布者QoS
+        for direction in CAMERAS:
+            self.create_subscription(
+                Image, f"/perception/detection_overlay/{direction}/image",
+                lambda m, d=direction: self._on_overlay(m, d), 10)
+
         # 订阅LiDAR（Autoware点云用BEST_EFFORT）
         lidar_qos = rclpy.qos.QoSProfile(
             reliability=rclpy.qos.ReliabilityPolicy.BEST_EFFORT,
@@ -93,7 +110,7 @@ class DirectionSyncedSaver(Node):
         self.create_subscription(PointCloud2, "/sensing/lidar/concatenated/pointcloud",
                                  self._on_pcd, lidar_qos)
 
-        self.get_logger().info(f"6路相机 + 语义分割 + LiDAR 已就绪")
+        self.get_logger().info(f"6路相机 + 语义分割 + 检测叠加 + LiDAR 已就绪")
         self.get_logger().info(f"输出目录: {self.base_dir}")
         self.get_logger().info("按 Enter 保存当前帧（6个方向），按 q+Enter 退出")
 
@@ -102,6 +119,15 @@ class DirectionSyncedSaver(Node):
 
     def _on_seg(self, msg, direction):
         self.latest_segs[direction] = msg
+
+    def _on_overlay(self, msg, direction):
+        self.latest_overlays[direction] = msg
+
+    def _on_flat_seg_color(self, msg):
+        self.latest_flat_seg_color = msg
+
+    def _on_flat_seg_raw(self, msg):
+        self.latest_flat_seg_raw = msg
 
     def _on_pcd(self, msg):
         self.latest_pcd = msg
@@ -178,13 +204,22 @@ class DirectionSyncedSaver(Node):
             # 保存LiDAR点云（每方向同一份360°点云）
             self._save_pcd(self.latest_pcd, folder / f"pcd_{ts_str}.pcd")
 
-            # 语义分割图
-            if self.latest_segs[direction] is not None:
-                seg_img = self.bridge.imgmsg_to_cv2(self.latest_segs[direction], "bgr8")
+            # 语义分割图（优先方向话题，回退Pipeline直连话题）
+            seg_msg = self.latest_segs.get(direction)
+            if seg_msg is None:
+                seg_msg = self.latest_flat_seg_color  # Pipeline 无方向前缀回退
+            if seg_msg is not None:
+                seg_img = self.bridge.imgmsg_to_cv2(seg_msg, "bgr8")
                 cv2.imwrite(str(folder / f"seg_{ts_str}.png"), seg_img)
             else:
                 info_path = folder / f"seg_{ts_str}.txt"
                 info_path.write_text(f"语义分割图缺失: {direction}\n")
+
+            # 检测框叠加图（含目标距离标注）
+            if self.latest_overlays.get(direction) is not None:
+                overlay_img = self.bridge.imgmsg_to_cv2(
+                    self.latest_overlays[direction], "bgr8")
+                cv2.imwrite(str(folder / f"overlay_{ts_str}.png"), overlay_img)
 
             saved_count += 1
 

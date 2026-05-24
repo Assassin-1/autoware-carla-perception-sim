@@ -80,15 +80,16 @@ cd ~/Carla_0.9.16
 ./CarlaUE4.sh -world-port=2000 -prefernvidia -quality-level=Low -RenderOffScreen
 ```
 
-### 3. 启动Autoware容器
+### 3. 启动 Autoware 容器
 
-使用 `~/autoware-project001` 中的启动脚本（已包含项目挂载 `-v ~/autoware-carla-perception-sim:/autoware-carla-perception-sim:rw`）：
+使用 `~/autoware-project001` 中的启动脚本：
 
-```bashros2 launch autoware_launch e2e_simulator.launch.xml map_path:=/autoware_map/Town01 vehicle_model:=sample_vehicle              
-  sensor_model:=carla_sensor_kit simulator_type:=carla 
+```bash
 cd ~/autoware-project001
 ./start-autoware.sh
 ```
+
+容器启动后占用当前终端（前台运行）。以下步骤需在**另一个终端**中进入容器执行。
 
 ### 4. 容器内创建符号链接
 
@@ -117,8 +118,11 @@ source install/setup.bash
 ### 6. 启动Autoware E2E仿真
 
 ```bash
+# （可选）安装 RViz 主题插件，改善可视化界面的配色和样式
+ansible-galaxy collection install -f -r "ansible-galaxy-requirements.yaml" && ansible-playbook autoware.dev_env.install_rviz_theme
+
 # 在容器内执行
-source /opt/autoware/setup.bash && source install/setup.bash
+cd /workspace && source /opt/autoware/setup.bash && source install/setup.bash
 ros2 launch autoware_launch e2e_simulator.launch.xml \
   map_path:=/autoware_map/Town01 \
   vehicle_model:=sample_vehicle \
@@ -126,6 +130,19 @@ ros2 launch autoware_launch e2e_simulator.launch.xml \
   simulator_type:=carla
 ```
 
+### 6.1 进入容器
+
+E2E 启动后占用终端。以下操作（运行脚本、验证、评估等）需另开终端，进入同一容器执行：
+
+```bash
+# 仅一个容器运行时
+docker exec -it $(docker ps -q) bash
+
+# 多个容器运行时（取第一个）
+docker exec -it $(docker ps -q | head -1) bash
+```
+
+> **说明**：`start-autoware.sh` 未指定 `--name`，容器名由 Docker 随机分配（如 `nervous_yonath`）。`$(docker ps -q)` 自动获取运行中容器的 ID，无需手动查找名称。
 
 ### 7. 启动PointPainting感知Pipeline（含语义分割相机）
 
@@ -135,7 +152,7 @@ ros2 launch autoware_launch e2e_simulator.launch.xml \
 
 ```bash
 # 在容器内执行（E2E仿真启动后）
-source /opt/autoware/setup.bash && source install/setup.bash
+cd /workspace && source /opt/autoware/setup.bash && source install/setup.bash
 
 # 默认balanced模式
 bash /workspace/scripts/start-pipeline.sh
@@ -249,22 +266,47 @@ CARLA-Autoware桥接使用实际传感器命名（如`CAM_FRONT`而非`camera0`�
 
 **症状**：Ctrl+C结束E2E仿真后，不重启电脑直接启动下一次仿真，CARLA帧率显著降低。
 
-**原因**：上一次仿真残留的actors（车辆、传感器、行人、控制器）未完全清理，CARLA物理引擎和Traffic Manager状态退化，GPU显存碎片化。
+**原因**：上一次仿真残留的actors（车辆、传感器、行人、控制器）及GPU显存碎片未完全清理。
 
-**修复**：每次Ctrl+C结束仿真后，运行重置脚本再启动新仿真：
+**修复**：每次Ctrl+C结束仿真后，在宿主机终端执行以下命令清理CARLA再重启：
 
 ```bash
-# 容器内：清理CARLA状态
-python3 /workspace/scripts/reset_carla.py
+# 强制终止所有CARLA进程并释放端口
+pkill -9 -f CarlaUE4
+sleep 3
 
-# 或宿主机直接执行
-python3 /home/ryan/autoware-carla-perception-sim/scripts/reset_carla.py
+# 重新启动CARLA
+cd ~/Carla_0.9.16
+./CarlaUE4.sh -world-port=2000 -prefernvidia -quality-level=Low -RenderOffScreen &
 ```
 
-脚本执行顺序：
-1. 退出同步模式 → 2. 停止所有行人控制器 → 3. 销毁传感器 → 4. 销毁行人和车辆 → 5. 重置Traffic Manager → 6. 执行world.tick()完成物理清理
+`pkill -9` 直接终止进程树，残留actors随进程销毁自动清理，比Python脚本逐actor销毁更快更彻底。
 
-清理完成后输出 `可以重新启动E2E仿真`，此时重新启动仿真即可恢复FPS。
+### CARLA 残留 actors 导致 Pipeline 异常
+
+**症状**：Pipeline 启动后语义相机无法生成、或检测到多余 ego 车辆、或检测框位置异常偏移。
+
+**原因**：多次 E2E 仿真重启后，CARLA 中残留上一轮的 ego 车辆和传感器 actors。Pipeline 的语义分割节点查找 ego 车辆时可能挂载到错误的残留车辆上，导致相机位姿偏移或话题数据异常。
+
+**修复**：
+
+```bash
+# 宿主机终端：彻底清理 CARLA 残留（含 GPU 显存碎片）
+pkill -9 -f CarlaUE4
+sleep 5
+# 清理共享内存中的残留 GPU 上下文（可选，若 GPU 显存异常偏高）
+# rm -rf /dev/shm/*
+
+# 重新启动 CARLA
+cd ~/Carla_0.9.16
+./CarlaUE4.sh -world-port=2000 -prefernvidia -quality-level=Low -RenderOffScreen &
+
+# 容器内：确认 CARLA 中无多余车辆后再启动 Pipeline
+python3 -c "import carla; c=carla.Client('localhost',2000); c.set_timeout(5.0); \
+  actors=[a for a in c.get_world().get_actors() if 'vehicle' in a.type_id]; \
+  print(f'Vehicles: {len(actors)}')"
+# 预期输出：Vehicles: 0（E2E 启动后会生成 1 辆 ego）
+```
 
 ## 辅助功能
 
@@ -360,7 +402,7 @@ python3 /workspace/scripts/save_by_direction.py
 输出目录结构：
 ```
 ~/synced_output/
-├── 前视_FRONT/       ← cam_*.png + seg_*.png + pcd_*.pcd
+├── 前视_FRONT/       ← cam_*.png + seg_*.png + overlay_*.png + pcd_*.pcd
 ├── 左前_FRONT_LEFT/
 ├── 右前_FRONT_RIGHT/
 ├── 后视_BACK/
@@ -380,7 +422,7 @@ docker cp $(docker ps -q):/root/synced_output ~/synced_output
 docker cp $(docker ps -q):/root/semantic_output ~/semantic_output
 
 # 修复权限（容器内root创建，宿主机用户无写权限）
-sudo chown -R $(id -un):$(id -gn) ~/autoware-carla-perception-sim/synced_output/
+sudo chown -R $(id -un):$(id -gn) ~/"cp目标文件夹"/synced_output/
 ```
 
 ### 多传感器时间对齐验证

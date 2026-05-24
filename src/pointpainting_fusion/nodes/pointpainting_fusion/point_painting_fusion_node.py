@@ -96,7 +96,10 @@ class PointPaintingFusionNode(Node):
 
     def _find_closest_semantic(self, pcd_ts_sec: float):
         """在缓冲区内查找与给定点云时间戳最接近的语义帧。
-        返回 (image, time_diff_ms) 或 (None, None)。"""
+
+        返回 (image, time_diff_ms)。
+        若所有帧都超过阈值，回退使用最近一帧（保证融合持续产 出）。
+        仅缓冲区为空时返回 (None, None)。"""
         if not self.semantic_buffer:
             return None, None
 
@@ -108,9 +111,16 @@ class PointPaintingFusionNode(Node):
                 best_diff = diff_ms
                 best = image
 
-        if best is not None and best_diff <= self.max_time_diff_ms:
-            return best, best_diff
-        return None, best_diff
+        if best is None:
+            return None, None
+
+        # 所有帧都超标 → 回退使用最近帧，避免持续跳过
+        if best_diff > self.max_time_diff_ms:
+            latest_ts, latest_img = self.semantic_buffer[-1]
+            fallback_diff = abs(latest_ts - pcd_ts_sec) * 1000.0
+            return latest_img, fallback_diff
+
+        return best, best_diff
 
     def _on_camera_info(self, msg: CameraInfo):
         self.camera_matrix = np.array(msg.k).reshape(3, 3)
@@ -127,14 +137,16 @@ class PointPaintingFusionNode(Node):
         matched_semantic, time_diff_ms = self._find_closest_semantic(pcd_ts_sec)
 
         if matched_semantic is None:
-            # 无匹配语义帧（缓冲区空或时间差超标），跳过
-            if time_diff_ms is not None and time_diff_ms > self.max_time_diff_ms:
-                self.get_logger().warn(
-                    f"时间差过大 ({time_diff_ms:.1f}ms > {self.max_time_diff_ms}ms)，跳过融合 "
-                    f"(缓冲区{len(self.semantic_buffer)}帧)")
+            # 缓冲区空 → 无数据可融合，跳过
             return
 
-        if time_diff_ms > 20.0:
+        if time_diff_ms > self.max_time_diff_ms:
+            # 所有帧都超标，已回退使用最近帧 → 仅提示一次避免刷屏
+            self.get_logger().debug(
+                f"时钟源差异 ({time_diff_ms:.0f}ms)，使用最近语义帧"
+                f"(缓冲区{len(self.semantic_buffer)}帧)")
+
+        if self.max_time_diff_ms > time_diff_ms > 20.0:
             self.get_logger().debug(
                 f"时间差偏高: {time_diff_ms:.1f}ms (阈值{self.max_time_diff_ms}ms)")
 
@@ -179,7 +191,11 @@ class PointPaintingFusionNode(Node):
                 rclpy.time.Time())
             rclpy.spin_until_future_complete(self, tf_future, timeout_sec=0.5)
             if tf_future.done():
-                transform = tf_future.result()
+                result = tf_future.result()
+                if result is None or not hasattr(result, 'transform'):
+                    self._pass_through(msg, stamp, points, intensity)
+                    return
+                transform = result
             else:
                 self._pass_through(msg, stamp, points, intensity)
                 return
@@ -284,3 +300,6 @@ def main():
     finally:
         node.destroy_node()
         rclpy.shutdown()
+
+if __name__ == "__main__":
+    main()

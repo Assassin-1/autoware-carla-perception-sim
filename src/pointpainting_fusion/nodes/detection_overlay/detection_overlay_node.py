@@ -52,21 +52,34 @@ class DetectionOverlayNode(Node):
         self.tf_buffer = tf2_ros.Buffer()
         self.tf_listener = tf2_ros.TransformListener(self.tf_buffer, self)
 
-        # 订阅检测
-        self.create_subscription(DetectedObjects,
-                                 "/perception/object_recognition/detection/objects",
-                                 self._on_detection, 10)
+        # 订阅检测（BEST_EFFORT匹配E2E发布者QoS）
+        det_qos = rclpy.qos.QoSProfile(
+            reliability=rclpy.qos.ReliabilityPolicy.BEST_EFFORT,
+            durability=rclpy.qos.DurabilityPolicy.VOLATILE,
+            depth=1)
+        det_topics = [
+            "/perception/object_recognition/detection/clustering/objects",
+            "/perception/object_recognition/detection/centerpoint/objects",
+            "/perception/object_recognition/detection/detection_by_tracker/objects",
+            "/perception/object_recognition/detection/objects",
+        ]
+        for t in det_topics:
+            self.create_subscription(DetectedObjects, t, self._on_detection, det_qos)
 
-        # 订阅6路相机 + 相机内参
+        # 订阅6路相机 + 相机内参（BEST_EFFORT匹配CARLA桥接QoS）
+        cam_qos = rclpy.qos.QoSProfile(
+            reliability=rclpy.qos.ReliabilityPolicy.BEST_EFFORT,
+            durability=rclpy.qos.DurabilityPolicy.VOLATILE,
+            depth=1)
         for cam in CAMERAS:
             img_topic = f"/sensing/camera/{cam}/image_raw"
             info_topic = f"/sensing/camera/{cam}/camera_info"
             overlay_topic = f"/perception/detection_overlay/{cam}/image"
 
             self.create_subscription(Image, img_topic,
-                                     lambda msg, c=cam: self._on_image(c, msg), 10)
+                                     lambda msg, c=cam: self._on_image(c, msg), cam_qos)
             self.create_subscription(CameraInfo, info_topic,
-                                     lambda msg, c=cam: self._on_camera_info(c, msg), 10)
+                                     lambda msg, c=cam: self._on_camera_info(c, msg), cam_qos)
 
             # 为每路相机创建独立发布者
             pub = self.create_publisher(Image, overlay_topic, 10)
@@ -165,10 +178,11 @@ class DetectionOverlayNode(Node):
                     0 <= pts[j][0] < img.shape[1] and 0 <= pts[j][1] < img.shape[0]):
                     cv2.line(img, tuple(pts[i]), tuple(pts[j]), color, 2)
 
-            # 标签文字
+            # 标签文字（含距离）
             cx_px = int(np.mean(pts[:, 0]))
             top_y = int(np.min(pts[:, 1]))
-            text = f"{label} {conf:.2f}"
+            dist = math.sqrt(cx*cx + cy*cy)
+            text = f"{label} {conf:.2f} {dist:.1f}m"
             (tw, th), _ = cv2.getTextSize(text, cv2.FONT_HERSHEY_SIMPLEX, 0.4, 1)
             tx = max(0, cx_px - tw // 2 - 2)
             ty = max(th + 4, top_y - th - 4)
@@ -188,7 +202,10 @@ class DetectionOverlayNode(Node):
             rclpy.spin_until_future_complete(self, tf_future, timeout_sec=0.3)
             if not tf_future.done():
                 return None
-            transform = tf_future.result()
+            result = tf_future.result()
+            if result is None or not hasattr(result, 'transform'):
+                return None
+            transform = result
         except Exception:
             return None
 
@@ -216,3 +233,6 @@ def main():
     finally:
         node.destroy_node()
         rclpy.shutdown()
+
+if __name__ == "__main__":
+    main()

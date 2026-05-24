@@ -1,0 +1,2 @@
+ ./CarlaUE4.sh -world-port=2000 -prefernvidia -quality-level=Low \
+    -carla-rpc-host=192.168.0.2 -carla-stream-host=192.168.0.2
