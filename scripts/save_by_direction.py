@@ -249,26 +249,23 @@ class DirectionSyncedSaver(Node):
 
     def save_current_frame(self):
         # 检查数据完整性
-        # 检查数据完整性（相机缺失不阻断，用语义图回退）
-        cam_missing = [d for d in CAMERAS if self.latest_cams[d] is None]
-        if cam_missing:
-            self.get_logger().warn(f"尚缺相机: {', '.join(cam_missing[:4])}... (将用语义图作为cam回退)")
-            for d in cam_missing:
-                if self.latest_segs.get(d) is not None:
-                    self.latest_cams[d] = self.latest_segs[d]
+        missing = []
+        for d in CAMERAS:
+            if self.latest_cams[d] is None:
+                missing.append(d)
+        if missing:
+            self.get_logger().warn(f"尚缺相机: {', '.join(missing)}")
+            return
         seg_missing = [d for d in CAMERAS if self.latest_segs[d] is None]
-        seg_flat_missing = seg_missing and self.latest_flat_seg_color is None
-        if seg_flat_missing and all(self.latest_cams[d] is None for d in CAMERAS):
-            self.get_logger().warn("既无相机也无语义数据，跳过")
-            return
+        if seg_missing:
+            self.get_logger().warn(f"语义分割图缺失 {len(seg_missing)} 方向: {seg_missing[:4]}...")
+            # 继续保存，不return
         if self.latest_pcd is None:
-            self.get_logger().warn("尚缺LiDAR点云，将跳过PCD保存")
-
-        # 以FRONT相机或语义图时间戳为基准
-        ref_msg = self.latest_cams.get("FRONT") or self.latest_segs.get("FRONT") or self.latest_flat_seg_color
-        if ref_msg is None:
+            self.get_logger().warn("尚缺LiDAR点云")
             return
-        stamp = ref_msg.header.stamp
+
+        # 以FRONT相机时间戳为基准
+        stamp = self.latest_cams["FRONT"].header.stamp
         ts_str = f"{stamp.sec}_{stamp.nanosec:09d}"
         ts_ns = stamp.sec * 1e9 + stamp.nanosec
 
@@ -320,13 +317,11 @@ class DirectionSyncedSaver(Node):
             folder = self.base_dir / dname
 
             # 保存原始相机图像
-            if self.latest_cams[direction] is not None and self.latest_cams[direction] is not self.latest_segs.get(direction):
-                cam_img = self.bridge.imgmsg_to_cv2(self.latest_cams[direction], "bgr8")
-                cv2.imwrite(str(folder / f"cam_{ts_str}.png"), cam_img)
+            cam_img = self.bridge.imgmsg_to_cv2(self.latest_cams[direction], "bgr8")
+            cv2.imwrite(str(folder / f"cam_{ts_str}.png"), cam_img)
 
             # 保存LiDAR点云（每方向同一份360°点云）
-            if self.latest_pcd is not None:
-                self._save_pcd(self.latest_pcd, folder / f"pcd_{ts_str}.pcd")
+            self._save_pcd(self.latest_pcd, folder / f"pcd_{ts_str}.pcd")
 
             # 语义分割图（优先方向话题，回退Pipeline直连话题）
             seg_msg = self.latest_segs.get(direction)
