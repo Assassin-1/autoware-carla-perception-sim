@@ -110,16 +110,20 @@ class DirectionSyncedSaver(Node):
         self.create_subscription(PointCloud2, "/sensing/lidar/concatenated/pointcloud",
                                  self._on_pcd, lidar_qos)
 
-        # ── CARLA 连接 (用于查询目标距离) ──
+        # ── 检测结果订阅 (用于提取目标距离) ──
+        self.latest_detections = None  # 最近的 DetectedObjects 消息
         try:
-            import carla
-            self.carla_client = carla.Client("localhost", 2000)
-            self.carla_client.set_timeout(3.0)
-            self.carla_world = self.carla_client.get_world()
-            self.get_logger().info("CARLA 距离查询已就绪")
-        except Exception:
-            self.carla_client = None
-            self.get_logger().warn("CARLA 不可用，距离日志将跳过")
+            from autoware_perception_msgs.msg import DetectedObjects
+            det_qos = rclpy.qos.QoSProfile(
+                reliability=rclpy.qos.ReliabilityPolicy.BEST_EFFORT,
+                durability=rclpy.qos.DurabilityPolicy.VOLATILE, depth=1)
+            for t in ["/perception/object_recognition/detection/centerpoint/objects",
+                      "/perception/object_recognition/detection/clustering/objects",
+                      "/perception/object_recognition/detection/detection_by_tracker/objects"]:
+                self.create_subscription(DetectedObjects, t, self._on_detections, det_qos)
+            self.get_logger().info("检测话题距离提取已就绪")
+        except Exception as e:
+            self.get_logger().warn(f"检测话题订阅失败: {e}")
 
         self.get_logger().info(f"6路相机 + 语义分割 + 检测叠加 + LiDAR 已就绪")
         self.get_logger().info(f"输出目录: {self.base_dir}")
@@ -140,10 +144,34 @@ class DirectionSyncedSaver(Node):
     def _on_flat_seg_raw(self, msg):
         self.latest_flat_seg_raw = msg
 
+    def _on_detections(self, msg):
+        self.latest_detections = msg
+
     def _on_pcd(self, msg):
         self.latest_pcd = msg
 
     def _query_distances(self):
+        """从检测话题提取目标距离。
+        返回 {direction: [(name, distance_m), ...]}，每个方向保存所有检测目标。"""
+        result = {d: [] for d in CAMERAS}
+        if self.latest_detections is None:
+            return result
+        import math
+        for obj in self.latest_detections.objects:
+            # 距离 = sqrt(x² + y²)
+            px = obj.kinematics.pose_with_covariance.pose.position.x
+            py = obj.kinematics.pose_with_covariance.pose.position.y
+            d = math.sqrt(px*px + py*py)
+            # 类别标签
+            label = "unknown"
+            if obj.classification:
+                best = max(obj.classification, key=lambda c: c.probability)
+                labels = {0:"unknown",1:"car",2:"truck",3:"bus",5:"motorcycle",6:"bicycle",7:"pedestrian"}
+                label = labels.get(best.label, "unknown")
+            # 每个方向保存全部检测（FOV过滤由人类判断）
+            for direction in CAMERAS:
+                result[direction].append((label, d, px, py))
+        return result
         """从 CARLA 查询各方向相机视野内目标距离。
         返回 {direction: [(name, distance_m, world_xy), ...]}"""
         result = {d: [] for d in CAMERAS}
@@ -312,13 +340,15 @@ class DirectionSyncedSaver(Node):
                     self.latest_overlays[direction], "bgr8")
                 cv2.imwrite(str(folder / f"overlay_{ts_str}.png"), overlay_img)
 
-            # 目标距离日志 (该方向FOV内的NPC)
-            npcs = dist_data.get(direction, [])
-            if npcs:
+            # 目标距离日志 (从检测话题提取)
+            dets = dist_data.get(direction, [])
+            if dets:
                 log_path = folder / f"distances_{ts_str}.txt"
-                lines = [f"# {direction} 方向识别的目标距离", f"# 时间戳: {ts_str}"]
-                for name, d, wx, wy in sorted(npcs, key=lambda x: x[1]):
-                    lines.append(f"  {name}: {d:.1f}m  world=({wx:.0f},{wy:.0f})")
+                lines = [f"# {direction} 方向识别的目标距离 (base_link坐标系)", f"# 时间戳: {ts_str}"]
+                lines.append(f"{'类别':<12} {'距离':>8} {'x_bl':>8} {'y_bl':>8}")
+                lines.append("-" * 40)
+                for label, d, px, py in sorted(dets, key=lambda x: x[1]):
+                    lines.append(f"  {label:<10} {d:>8.1f}m {px:>8.1f} {py:>8.1f}")
                 log_path.write_text("\n".join(lines))
 
             saved_count += 1
