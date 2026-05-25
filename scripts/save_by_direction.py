@@ -149,15 +149,26 @@ class DirectionSyncedSaver(Node):
         result = {d: [] for d in CAMERAS}
         if self.carla_client is None:
             return result
+        was_sync = False
         try:
-            import math, carla
+            import math, time
             world = self.carla_world
+            # 临时退出同步模式以查询 actors（避免 get_actors 超时）
+            settings = world.get_settings()
+            was_sync = settings.synchronous_mode
+            if was_sync:
+                settings.synchronous_mode = False
+                world.apply_settings(settings)
+                time.sleep(0.3)
             # 获取 ego 车辆位姿
             ego = None
             for a in world.get_actors():
                 if "vehicle" in a.type_id and a.attributes.get("role_name", "") in ("ego_vehicle", "hero"):
                     ego = a; break
             if ego is None:
+                if was_sync:
+                    settings.synchronous_mode = True
+                    world.apply_settings(settings)
                 return result
             et = ego.get_transform()
             el = et.location
@@ -199,6 +210,13 @@ class DirectionSyncedSaver(Node):
                             result[direction].append((name, d, wx, wy))
         except Exception as e:
             self.get_logger().debug(f"距离查询失败: {e}")
+        finally:
+            if was_sync:
+                try:
+                    settings.synchronous_mode = True
+                    world.apply_settings(settings)
+                except Exception:
+                    pass
         return result
 
     def save_current_frame(self):
