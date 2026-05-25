@@ -104,17 +104,23 @@ class SemanticSegmentationNode(Node):
         # ---- CARLA连接和相机生成 ----
         self.get_logger().info(f"连接CARLA {host}:{port}...")
         client = carla.Client(host, port)
-        client.set_timeout(20.0)
-        world = client.get_world()
+        client.set_timeout(10.0)
 
-        # 临时退出同步模式以查找E2E ego车辆
-        settings = world.get_settings()
-        was_sync = settings.synchronous_mode
-        if was_sync:
-            settings.synchronous_mode = False
-            world.apply_settings(settings)
-            self.get_logger().info("已临时退出同步模式以查找ego车辆...")
-            time.sleep(0.5)
+        # ★ 先退出同步模式再 get_world（避免 E2E 同步模式导致超时）★
+        was_sync = False
+        try:
+            world = client.get_world()
+            settings = world.get_settings()
+            was_sync = settings.synchronous_mode
+            if was_sync:
+                settings.synchronous_mode = False
+                world.apply_settings(settings)
+                self.get_logger().info("已临时退出同步模式")
+                time.sleep(0.5)
+        except RuntimeError:
+            self.get_logger().warn("CARLA连接超时，重试中...")
+            time.sleep(5)
+            world = client.get_world()
 
         self.get_logger().info("等待ego车辆生成...")
         self.ego_vehicle = None
