@@ -124,15 +124,13 @@ class DirectionSyncedSaver(Node):
             self.create_subscription(PointCloud2, rt,
                                      lambda m, t=rt: self._on_radar(m, t), lidar_qos)
 
-        # ── CARLA 连接 (优先，用于距离查询) ──
+        # ── CARLA 连接 (用于距离查询，延迟初始化避免阻塞) ──
+        self.carla_client = None  # 延迟到查询时创建，避免ROS2 init期间连接超时
         try:
             import carla
-            self.carla_client = carla.Client("localhost", 2000)
-            self.carla_client.set_timeout(3.0)
-            self.carla_world = self.carla_client.get_world()
-            self.get_logger().info("CARLA 距离查询已就绪")
+            self.get_logger().info("CARLA 距离查询模块已加载")
         except Exception:
-            self.carla_client = None
+            pass
         # ── 检测结果订阅 (fallback，E2E运行时使用) ──
         self.latest_detections = None
         try:
@@ -187,13 +185,13 @@ class DirectionSyncedSaver(Node):
         return self._query_distances_ros()
 
     def _query_distances_carla(self):
-        """CARLA API查询NPC距离——每次重新连接，避免stale world引用"""
-        import math, time
+        """CARLA API查询NPC距离——每次新建连接，避免ROS2 spin阻塞"""
+        import math, time, carla
         result = {d: [] for d in CAMERAS}
         try:
-            if self.carla_client is None:
-                return result
-            world = self.carla_client.get_world()  # 每次重新获取
+            client = carla.Client("localhost", 2000)
+            client.set_timeout(5.0)
+            world = client.get_world()
             s = world.get_settings(); was = s.synchronous_mode
             if was: s.synchronous_mode = False; world.apply_settings(s); time.sleep(0.5)
             ego = None
