@@ -258,7 +258,10 @@ class SemanticSegmentationNode(Node):
         lidar_bp.set_attribute("lower_fov", "-25.0")
         lidar_tf = carla.Transform(carla.Location(x=1.0, y=0.0, z=2.0))
         self.lidar = world.spawn_actor(lidar_bp, lidar_tf, attach_to=ego_vehicle)
-        self.lidar_pub = self.create_publisher(PointCloud2, "/sensing/lidar/top/pointcloud_before_sync", 10)
+        lidar_qos = rclpy.qos.QoSProfile(
+            reliability=rclpy.qos.ReliabilityPolicy.BEST_EFFORT,
+            durability=rclpy.qos.DurabilityPolicy.VOLATILE, depth=1)
+        self.lidar_pub = self.create_publisher(PointCloud2, "/sensing/lidar/top/pointcloud_before_sync", lidar_qos)
         self.lidar.listen(self._on_lidar)
         self.get_logger().info("LiDAR已启动")
 
