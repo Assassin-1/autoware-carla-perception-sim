@@ -187,11 +187,13 @@ class DirectionSyncedSaver(Node):
         return self._query_distances_ros()
 
     def _query_distances_carla(self):
-        """CARLA API查询NPC距离——保存到所有方向（不按FOV过滤，避免NPC被清理后为空）"""
+        """CARLA API查询NPC距离——每次重新连接，避免stale world引用"""
         import math, time
         result = {d: [] for d in CAMERAS}
         try:
-            world = self.carla_world
+            if self.carla_client is None:
+                return result
+            world = self.carla_client.get_world()  # 每次重新获取
             s = world.get_settings(); was = s.synchronous_mode
             if was: s.synchronous_mode = False; world.apply_settings(s); time.sleep(0.5)
             ego = None
