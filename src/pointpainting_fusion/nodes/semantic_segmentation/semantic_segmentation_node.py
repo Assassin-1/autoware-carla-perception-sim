@@ -1,13 +1,11 @@
 #!/usr/bin/env python3
 """
-语义分割相机节点 - 在CARLA中生成6路语义分割相机并实时发布。
+语义分割+RGB相机节点 - 在CARLA中生成6路语义+6路RGB相机并实时发布。
 
-发布话题（6路方向话题 + 前向兼容）:
-  /perception/semantic_segmentation/{FRONT,...}/image    — CityScapes调色板彩色图
-  /perception/semantic_segmentation/{FRONT,...}/raw      — 原始标签灰度图
-  /perception/semantic_segmentation/image               — （前向兼容）FRONT彩色图
-  /perception/semantic_segmentation/raw                 — （前向兼容）FRONT灰度图
-  /perception/semantic_segmentation/camera_info          — FRONT相机内参
+发布话题（6路）:
+  语义: /perception/semantic_segmentation/{DIR}/image (彩色) + /raw (标签)
+  RGB:  /sensing/camera/CAM_{DIR}/image_raw (bgr8) + camera_info
+  前向兼容: /perception/semantic_segmentation/image + /raw (FRONT同步)
 
 发布TF:
   base_link → semantic_camera_{DIR}/camera_optical_link (6路静态TF)
@@ -80,14 +78,20 @@ class SemanticSegmentationNode(Node):
         self.frame_count = 0
         self.bridge = CvBridge()
 
-        # ---- 发布者（6路方向 + 前向兼容）----
-        self.pub_color = {}    # 方向 → publisher
-        self.pub_raw = {}      # 方向 → publisher
+        # ---- 发布者（6路语义 + 6路RGB）----
+        self.pub_color = {}    # 语义方向 → publisher
+        self.pub_raw = {}      # 语义标签方向 → publisher
+        self.pub_rgb = {}      # RGB方向 → publisher
+        self.pub_rgb_info = {} # RGB camera_info → publisher
         for direction in CAMERA_CONFIGS:
             self.pub_color[direction] = self.create_publisher(
                 Image, f"/perception/semantic_segmentation/{direction}/image", 10)
             self.pub_raw[direction] = self.create_publisher(
                 Image, f"/perception/semantic_segmentation/{direction}/raw", 10)
+            self.pub_rgb[direction] = self.create_publisher(
+                Image, f"/sensing/camera/CAM_{direction}/image_raw", 10)
+            self.pub_rgb_info[direction] = self.create_publisher(
+                CameraInfo, f"/sensing/camera/CAM_{direction}/camera_info", 10)
         # 前向兼容: FRONT 同步到无方向前缀的话题
         self.pub_color_flat = self.create_publisher(Image, "/perception/semantic_segmentation/image", 10)
         self.pub_raw_flat = self.create_publisher(Image, "/perception/semantic_segmentation/raw", 10)
@@ -169,7 +173,7 @@ class SemanticSegmentationNode(Node):
         self.get_logger().info(f"ego车辆: {ego_vehicle.type_id}")
 
         bp_lib = world.get_blueprint_library()
-        # 生成6路语义分割相机
+        # 生成6路语义+RGB相机（同位置同FOV）
         self.cameras = []
         for direction, cfg in CAMERA_CONFIGS.items():
             x_car = cfg["x"] - WHEELBASE_HALF
@@ -177,29 +181,40 @@ class SemanticSegmentationNode(Node):
             z_car = cfg["z"]
             yaw_deg = cfg["yaw"]
             fov_dir = cfg["fov"]
+            cam_tf = carla.Transform(
+                carla.Location(x=x_car, y=y_car, z=z_car),
+                carla.Rotation(pitch=0.0, yaw=yaw_deg, roll=0.0))
 
+            # 语义分割相机
             seg_bp = bp_lib.find("sensor.camera.semantic_segmentation")
             seg_bp.set_attribute("image_size_x", str(width))
             seg_bp.set_attribute("image_size_y", str(height))
             seg_bp.set_attribute("fov", str(fov_dir))
             seg_bp.set_attribute("sensor_tick", str(1.0 / fps))
+            seg_cam = world.spawn_actor(seg_bp, cam_tf, attach_to=ego_vehicle)
+            def make_sem_cb(cam, d):
+                def cb(img): self._on_sem_image(img, d)
+                return cb
+            seg_cam.listen(make_sem_cb(seg_cam, direction))
+            self.cameras.append(seg_cam)
 
-            cam_tf = carla.Transform(
-                carla.Location(x=x_car, y=y_car, z=z_car),
-                carla.Rotation(pitch=0.0, yaw=yaw_deg, roll=0.0))
-            camera = world.spawn_actor(seg_bp, cam_tf, attach_to=ego_vehicle)
+            # RGB相机（同位置、同FOV）
+            rgb_bp = bp_lib.find("sensor.camera.rgb")
+            rgb_bp.set_attribute("image_size_x", str(width))
+            rgb_bp.set_attribute("image_size_y", str(height))
+            rgb_bp.set_attribute("fov", str(fov_dir))
+            rgb_bp.set_attribute("sensor_tick", str(1.0 / fps))
+            rgb_cam = world.spawn_actor(rgb_bp, cam_tf, attach_to=ego_vehicle)
+            def make_rgb_cb(cam, d):
+                def cb(img): self._on_rgb_image(img, d)
+                return cb
+            rgb_cam.listen(make_rgb_cb(rgb_cam, direction))
+            self.cameras.append(rgb_cam)
 
-            # 闭包捕获方向名
-            def make_cb(cam, d):
-                def callback(image):
-                    self._on_image(image, d)
-                return callback
-            camera.listen(make_cb(camera, direction))
-            self.cameras.append(camera)
             self.get_logger().info(
                 f"  {direction}: ({x_car:.2f},{y_car:.2f},{z_car:.2f}) yaw={yaw_deg}°")
 
-        self.get_logger().info(f"6路语义分割相机已启动 @ {fps}FPS")
+        self.get_logger().info(f"6路语义+6路RGB相机已启动 @ {fps}FPS")
 
         # 恢复E2E同步模式
         if was_sync:
@@ -261,7 +276,37 @@ class SemanticSegmentationNode(Node):
         publish_once()
         self.get_logger().info(f"CameraInfo已发布: {width}x{height}, fx={fx:.1f}")
 
-    def _on_image(self, image, direction="FRONT"):
+    def _on_rgb_image(self, image, direction="FRONT"):
+        """RGB相机回调——直接发布bgr8图像+camera_info"""
+        raw = np.frombuffer(image.raw_data, dtype=np.uint8)
+        raw = raw.reshape((self.height, self.width, 4))
+        bgr = raw[:, :, :3]  # BGRA→BGR
+        carla_ts = image.timestamp
+        stamp_sec = int(carla_ts)
+        stamp_nanosec = int((carla_ts - stamp_sec) * 1e9)
+        now = rclpy.time.Time(seconds=stamp_sec, nanoseconds=stamp_nanosec).to_msg()
+        frame_id = f"semantic_camera_{direction}/camera_optical_link"
+
+        msg = self.bridge.cv2_to_imgmsg(bgr, encoding="bgr8")
+        msg.header.stamp = now
+        msg.header.frame_id = frame_id
+        self.pub_rgb[direction].publish(msg)
+
+        # 发布camera_info
+        ci = CameraInfo()
+        ci.header.stamp = now
+        ci.header.frame_id = frame_id
+        ci.height = self.height
+        ci.width = self.width
+        ci.distortion_model = "plumb_bob"
+        fx = self.width / (2.0 * math.tan(math.radians(CAMERA_CONFIGS[direction]["fov"]) / 2.0))
+        ci.k = [fx, 0.0, self.width/2.0, 0.0, fx, self.height/2.0, 0.0, 0.0, 1.0]
+        ci.d = [0.0, 0.0, 0.0, 0.0, 0.0]
+        ci.r = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]
+        self.pub_rgb_info[direction].publish(ci)
+
+    def _on_sem_image(self, image, direction="FRONT"):
+        """语义分割相机回调"""
         self.frame_count += 1
 
         # ★ 先提取原始标签（RED通道），再转换调色板 ★
@@ -307,7 +352,7 @@ class SemanticSegmentationNode(Node):
             for cam in self.cameras:
                 if cam.is_alive:
                     cam.destroy()
-            self.get_logger().info(f"6路语义分割相机已销毁")
+            self.get_logger().info(f"6路语义+6路RGB相机已销毁")
         if hasattr(self, "_own_vehicle") and self._own_vehicle:
             if hasattr(self, "ego_vehicle") and self.ego_vehicle.is_alive:
                 self.ego_vehicle.destroy()
