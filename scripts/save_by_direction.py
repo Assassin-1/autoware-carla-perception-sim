@@ -14,13 +14,15 @@
 
 输出目录结构:
   ~/synced_output/
-    ├── 前视_FRONT/       ← 原始图像 + 语义分割图 + 检测叠加图 + 点云
+    ├── radar/                    ← 毫米波雷达 (PCD格式)
+    ├── 前视_FRONT/               ← 原始图像 + 语义分割图 + 检测叠加图 + 点云
     ├── 左前_FRONT_LEFT/
     ├── 右前_FRONT_RIGHT/
     ├── 后视_BACK/
     ├── 左后_BACK_LEFT/
     └── 右后_BACK_RIGHT/
-每帧保存: cam_{ts}.png, seg_{ts}.png, overlay_{ts}.png, pcd_{ts}.pcd
+每帧保存: cam_{ts}.png, seg_{ts}.png, overlay_{ts}.png, pcd_{ts}.pcd, distances_{ts}.txt
+雷达独立目录: radar_{名称}_{ts}.pcd
 
 用法（容器内，E2E仿真+语义相机运行中）:
   source /opt/autoware/setup.bash
@@ -64,9 +66,10 @@ class DirectionSyncedSaver(Node):
         self.latest_segs = {d: None for d in CAMERAS}
         self.latest_overlays = {d: None for d in CAMERAS}
         self.latest_pcd = None
+        self.latest_radars = {}  # radar_topic -> PointCloud2
         # Pipeline 直连语义话题（无方向前缀，作为回退）
-        self.latest_flat_seg_color = None  # /perception/semantic_segmentation/image
-        self.latest_flat_seg_raw = None    # /perception/semantic_segmentation/raw
+        self.latest_flat_seg_color = None
+        self.latest_flat_seg_raw = None
 
         self.base_dir = Path.home() / "synced_output"
         self.base_dir.mkdir(parents=True, exist_ok=True)
@@ -110,6 +113,17 @@ class DirectionSyncedSaver(Node):
         self.create_subscription(PointCloud2, "/sensing/lidar/concatenated/pointcloud",
                                  self._on_pcd, lidar_qos)
 
+        # 订阅3路毫米波雷达（BEST_EFFORT匹配CARLA桥接QoS）
+        radar_topics = [
+            "/sensing/radar/front/raw",
+            "/sensing/radar/front_left/raw",
+            "/sensing/radar/front_right/raw",
+            "/sensing/radar/rear/raw",
+        ]
+        for rt in radar_topics:
+            self.create_subscription(PointCloud2, rt,
+                                     lambda m, t=rt: self._on_radar(m, t), lidar_qos)
+
         # ── 检测结果订阅 (用于提取目标距离) ──
         self.latest_detections = None  # 最近的 DetectedObjects 消息
         try:
@@ -146,6 +160,9 @@ class DirectionSyncedSaver(Node):
 
     def _on_detections(self, msg):
         self.latest_detections = msg
+
+    def _on_radar(self, msg, topic):
+        self.latest_radars[topic] = msg
 
     def _on_pcd(self, msg):
         self.latest_pcd = msg
@@ -315,6 +332,16 @@ class DirectionSyncedSaver(Node):
         # ---- 目标距离查询结束 ----
 
         saved_count = 0
+
+        # ── 保存毫米波雷达 ──
+        radar_dir = self.base_dir / "radar"
+        radar_dir.mkdir(parents=True, exist_ok=True)
+        for rt, rmsg in self.latest_radars.items():
+            if rmsg is not None:
+                radar_name = rt.replace("/sensing/radar/", "").replace("/raw", "").replace("/", "_")
+                self._save_pcd(rmsg, radar_dir / f"radar_{radar_name}_{ts_str}.pcd")
+
+        # ── 保存6方向数据 ──
         for direction in CAMERAS:
             dname = DIR_NAMES[direction]
             folder = self.base_dir / dname
