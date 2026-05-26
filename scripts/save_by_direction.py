@@ -185,12 +185,13 @@ class DirectionSyncedSaver(Node):
         return self._query_distances_ros()
 
     def _query_distances_carla(self):
-        """CARLA API查询NPC距离——每次新建连接，避免ROS2 spin阻塞"""
+        """CARLA API查询NPC距离——每次新建连接"""
         import math, time, carla
         result = {d: [] for d in CAMERAS}
         try:
             client = carla.Client("localhost", 2000)
-            client.set_timeout(5.0)
+            client.set_timeout(10.0)
+            time.sleep(0.1)  # 让ROS2 spin有机会释放GIL
             world = client.get_world()
             s = world.get_settings(); was = s.synchronous_mode
             if was: s.synchronous_mode = False; world.apply_settings(s); time.sleep(0.5)
