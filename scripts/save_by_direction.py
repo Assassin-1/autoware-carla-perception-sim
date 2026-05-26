@@ -295,24 +295,25 @@ class DirectionSyncedSaver(Node):
             st = self.latest_cams[direction].header.stamp
             cam_ts[direction] = st.sec + st.nanosec * 1e-9
         for direction in CAMERAS:
-            if direction != "FRONT":
+            if direction != "FRONT" and direction in cam_ts and "FRONT" in cam_ts:
                 diff_ms = (cam_ts[direction] - cam_ts["FRONT"]) * 1000.0
                 time_diffs[f"cam_{direction}_vs_FRONT"] = diff_ms
 
         # 语义分割 vs 相机时间差 (同方向)
         for direction in CAMERAS:
-            if self.latest_segs[direction] is not None:
+            if self.latest_segs[direction] is not None and direction in cam_ts:
                 seg_st = self.latest_segs[direction].header.stamp
                 seg_ts = seg_st.sec + seg_st.nanosec * 1e-9
                 diff_ms = (seg_ts - cam_ts[direction]) * 1000.0
                 time_diffs[f"seg_{direction}_vs_cam"] = diff_ms
 
-        # LiDAR点云 vs FRONT相机时间差
+        # LiDAR点云 vs FRONT相机时间差（FRONT可能缺失）
         pcd_diff_ms = 0.0
-        if self.latest_pcd is not None and "FRONT" in cam_ts:
+        ref_cam = cam_ts.get("FRONT", cam_ts.get(next(iter(cam_ts), None))) if cam_ts else None
+        if self.latest_pcd is not None and ref_cam is not None:
             pcd_st = self.latest_pcd.header.stamp
             pcd_ts = pcd_st.sec + pcd_st.nanosec * 1e-9
-            pcd_diff_ms = (pcd_ts - cam_ts["FRONT"]) * 1000.0
+            pcd_diff_ms = (pcd_ts - ref_cam) * 1000.0
             time_diffs["pcd_vs_cam_FRONT"] = pcd_diff_ms
 
         # 汇总输出
