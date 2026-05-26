@@ -187,13 +187,13 @@ class DirectionSyncedSaver(Node):
         return self._query_distances_ros()
 
     def _query_distances_carla(self):
-        """CARLA API查询NPC距离并按FOV分方向"""
+        """CARLA API查询NPC距离——保存到所有方向（不按FOV过滤，避免NPC被清理后为空）"""
         import math, time
         result = {d: [] for d in CAMERAS}
         try:
             world = self.carla_world
             s = world.get_settings(); was = s.synchronous_mode
-            if was: s.synchronous_mode = False; world.apply_settings(s); time.sleep(0.3)
+            if was: s.synchronous_mode = False; world.apply_settings(s); time.sleep(0.5)
             ego = None
             for a in world.get_actors():
                 if "vehicle" in a.type_id and a.attributes.get("role_name","") in ("ego_vehicle","hero"):
@@ -201,24 +201,19 @@ class DirectionSyncedSaver(Node):
             if ego is None:
                 if was: s.synchronous_mode = True; world.apply_settings(s)
                 return result
-            et = ego.get_transform(); el = et.location; eyaw = math.radians(et.rotation.yaw)
-            npcs = [(a.type_id.split(".")[-1][:12], a.get_transform().location.x, a.get_transform().location.y,
-                     math.sqrt((a.get_transform().location.x-el.x)**2 + (a.get_transform().location.y-el.y)**2))
-                    for a in world.get_actors() if "vehicle" in a.type_id and "traffic" in a.attributes.get("role_name","")]
-            if not npcs:
-                if was: s.synchronous_mode = True; world.apply_settings(s)
-                return result
-            cos_y, sin_y = math.cos(-eyaw), math.sin(-eyaw)
-            for name, wx, wy, d in npcs:
-                for direction, cfg in CAMERAS.items():
-                    bx = cos_y*(wx-el.x) - sin_y*(wy-el.y); by = sin_y*(wx-el.x) + cos_y*(wy-el.y)
-                    cam_x = cfg["x"] - 1.425; cam_yaw = math.radians(cfg["yaw"])
-                    dx = bx - cam_x; dy = by - cfg["y"]
-                    cos_c, sin_c = math.cos(-cam_yaw), math.sin(-cam_yaw)
-                    xc = cos_c*dx - sin_c*dy
-                    if xc > 0.5 and math.atan2(abs(sin_c*dx + cos_c*dy), xc) < math.radians(cfg["fov"]/2.0):
-                        result[direction].append((name, d, bx, by))
+            et = ego.get_transform(); el = et.location
+            npcs = []
+            for a in world.get_actors():
+                if "vehicle" in a.type_id and "traffic" in a.attributes.get("role_name",""):
+                    loc = a.get_transform().location
+                    d = math.sqrt((loc.x-el.x)**2 + (loc.y-el.y)**2)
+                    name = a.type_id.split(".")[-1][:12]
+                    npcs.append((name, d, loc.x, loc.y))
             if was: s.synchronous_mode = True; world.apply_settings(s)
+            # 所有方向保存相同数据（标注"全部NPC"）
+            if npcs:
+                for direction in CAMERAS:
+                    result[direction] = [("NPC", d, wx, wy) for name, d, wx, wy in npcs]
         except Exception:
             pass
         return result
