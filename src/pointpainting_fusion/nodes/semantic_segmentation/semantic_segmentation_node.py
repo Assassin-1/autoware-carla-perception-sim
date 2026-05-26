@@ -262,11 +262,9 @@ class SemanticSegmentationNode(Node):
         self.lidar.listen(self._on_lidar)
         self.get_logger().info("LiDAR已启动")
 
-        # 恢复E2E同步模式
+        # 保持异步模式 — 无 E2E 时无需同步 tick，相机按 sensor_tick 自由运行
         if was_sync:
-            settings.synchronous_mode = True
-            world.apply_settings(settings)
-            self.get_logger().info("已恢复CARLA同步模式")
+            self.get_logger().info("保持CARLA异步模式（传感器自由运行，无需外部tick）")
 
     def _publish_static_tf(self, direction="FRONT"):
         """发布 base_link → semantic_camera_{DIR}/camera_optical_link 静态TF"""

@@ -124,19 +124,19 @@ class SixDirectionSemanticPublisher(Node):
             time.sleep(0.5)
 
         ego = None
-        # 优先查找 E2E 的 hero ego 车辆 (carla_interface 生成)
+        # 优先查找 E2E ego 车辆 (支持 hero / ego_vehicle 两种角色名)
         for actor in world.get_actors():
-            if "vehicle" in actor.type_id and actor.attributes.get("role_name") == "hero":
+            if "vehicle" in actor.type_id and actor.attributes.get("role_name") in ("hero", "ego_vehicle"):
                 ego = actor
                 break
-        # 备选：任意车辆
+        # 备选：任意 vehicle（含 Pipeline 自动生成的测试车）
         if not ego:
             for actor in world.get_actors():
                 if "vehicle" in actor.type_id:
                     ego = actor
                     break
         if ego:
-            self.get_logger().info(f"复用E2E ego车辆: {ego.type_id}")
+            self.get_logger().info(f"挂载到现有车辆: {ego.type_id} (role={ego.attributes.get('role_name')})")
             self.own_vehicle = False  # 不负责销毁 — E2E 会清理
         else:
             # 无可复用车辆 → 生成一辆测试车
@@ -146,6 +146,8 @@ class SixDirectionSemanticPublisher(Node):
                 raise RuntimeError("无可用出生点")
             bp = world.get_blueprint_library().find("vehicle.tesla.model3")
             bp.set_attribute("role_name", "hero")
+            # 确保已在异步模式（已退出同步模式），spawn 前先 tick 一次让设置生效
+            world.tick()
             random.shuffle(spawn_pts)
             for sp in spawn_pts:
                 try:
@@ -154,7 +156,7 @@ class SixDirectionSemanticPublisher(Node):
                 except RuntimeError:
                     continue  # 出生点碰撞 → 尝试下一个
             if not ego:
-                raise RuntimeError("所有出生点均碰撞，无法生成测试车辆")
+                raise RuntimeError("所有出生点均碰撞或CARLA未响应，无法生成测试车辆")
             self.get_logger().info(f"已生成测试车辆: {ego.type_id}")
             self.own_vehicle = True  # 退出时需自行销毁
 
