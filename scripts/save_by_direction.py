@@ -124,8 +124,17 @@ class DirectionSyncedSaver(Node):
             self.create_subscription(PointCloud2, rt,
                                      lambda m, t=rt: self._on_radar(m, t), lidar_qos)
 
-        # ── 检测结果订阅 (用于提取目标距离) ──
-        self.latest_detections = None  # 最近的 DetectedObjects 消息
+        # ── CARLA 连接 (优先，用于距离查询) ──
+        try:
+            import carla
+            self.carla_client = carla.Client("localhost", 2000)
+            self.carla_client.set_timeout(3.0)
+            self.carla_world = self.carla_client.get_world()
+            self.get_logger().info("CARLA 距离查询已就绪")
+        except Exception:
+            self.carla_client = None
+        # ── 检测结果订阅 (fallback，E2E运行时使用) ──
+        self.latest_detections = None
         try:
             from autoware_perception_msgs.msg import DetectedObjects
             det_qos = rclpy.qos.QoSProfile(
@@ -135,9 +144,9 @@ class DirectionSyncedSaver(Node):
                       "/perception/object_recognition/detection/clustering/objects",
                       "/perception/object_recognition/detection/detection_by_tracker/objects"]:
                 self.create_subscription(DetectedObjects, t, self._on_detections, det_qos)
-            self.get_logger().info("检测话题距离提取已就绪")
-        except Exception as e:
-            self.get_logger().warn(f"检测话题订阅失败: {e}")
+            self.get_logger().info("检测话题距离提取已就绪 (fallback)")
+        except Exception:
+            pass
 
         self.get_logger().info(f"6路相机 + 语义分割 + 检测叠加 + LiDAR 已就绪")
         self.get_logger().info(f"输出目录: {self.base_dir}")
@@ -168,24 +177,67 @@ class DirectionSyncedSaver(Node):
         self.latest_pcd = msg
 
     def _query_distances(self):
-        """从检测话题提取目标距离。
-        返回 {direction: [(name, distance_m), ...]}，每个方向保存所有检测目标。"""
+        """获取目标距离。优先CARLA API，fallback ROS2检测话题。"""
+        # 优先 CARLA API
+        if self.carla_client is not None:
+            carla_result = self._query_distances_carla()
+            if any(carla_result.values()):
+                return carla_result
+        # fallback: ROS2 检测话题
+        return self._query_distances_ros()
+
+    def _query_distances_carla(self):
+        """CARLA API查询NPC距离并按FOV分方向"""
+        import math, time
+        result = {d: [] for d in CAMERAS}
+        try:
+            world = self.carla_world
+            s = world.get_settings(); was = s.synchronous_mode
+            if was: s.synchronous_mode = False; world.apply_settings(s); time.sleep(0.3)
+            ego = None
+            for a in world.get_actors():
+                if "vehicle" in a.type_id and a.attributes.get("role_name","") in ("ego_vehicle","hero"):
+                    ego = a; break
+            if ego is None:
+                if was: s.synchronous_mode = True; world.apply_settings(s)
+                return result
+            et = ego.get_transform(); el = et.location; eyaw = math.radians(et.rotation.yaw)
+            npcs = [(a.type_id.split(".")[-1][:12], a.get_transform().location.x, a.get_transform().location.y,
+                     math.sqrt((a.get_transform().location.x-el.x)**2 + (a.get_transform().location.y-el.y)**2))
+                    for a in world.get_actors() if "vehicle" in a.type_id and "traffic" in a.attributes.get("role_name","")]
+            if not npcs:
+                if was: s.synchronous_mode = True; world.apply_settings(s)
+                return result
+            cos_y, sin_y = math.cos(-eyaw), math.sin(-eyaw)
+            for name, wx, wy, d in npcs:
+                for direction, cfg in CAMERAS.items():
+                    bx = cos_y*(wx-el.x) - sin_y*(wy-el.y); by = sin_y*(wx-el.x) + cos_y*(wy-el.y)
+                    cam_x = cfg["x"] - 1.425; cam_yaw = math.radians(cfg["yaw"])
+                    dx = bx - cam_x; dy = by - cfg["y"]
+                    cos_c, sin_c = math.cos(-cam_yaw), math.sin(-cam_yaw)
+                    xc = cos_c*dx - sin_c*dy
+                    if xc > 0.5 and math.atan2(abs(sin_c*dx + cos_c*dy), xc) < math.radians(cfg["fov"]/2.0):
+                        result[direction].append((name, d, bx, by))
+            if was: s.synchronous_mode = True; world.apply_settings(s)
+        except Exception:
+            pass
+        return result
+
+    def _query_distances_ros(self):
+        """从ROS2检测话题提取(world坐标，无FOV过滤)"""
+        import math
         result = {d: [] for d in CAMERAS}
         if self.latest_detections is None:
             return result
-        import math
         for obj in self.latest_detections.objects:
-            # 距离 = sqrt(x² + y²)
             px = obj.kinematics.pose_with_covariance.pose.position.x
             py = obj.kinematics.pose_with_covariance.pose.position.y
             d = math.sqrt(px*px + py*py)
-            # 类别标签
             label = "unknown"
             if obj.classification:
                 best = max(obj.classification, key=lambda c: c.probability)
                 labels = {0:"unknown",1:"car",2:"truck",3:"bus",5:"motorcycle",6:"bicycle",7:"pedestrian"}
                 label = labels.get(best.label, "unknown")
-            # 每个方向保存全部检测（FOV过滤由人类判断）
             for direction in CAMERAS:
                 result[direction].append((label, d, px, py))
         return result
