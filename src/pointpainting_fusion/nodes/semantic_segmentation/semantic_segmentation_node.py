@@ -21,7 +21,7 @@ import math
 import time
 import rclpy
 from rclpy.node import Node
-from sensor_msgs.msg import Image, CameraInfo
+from sensor_msgs.msg import Image, CameraInfo, PointCloud2, PointField
 from geometry_msgs.msg import TransformStamped
 from cv_bridge import CvBridge
 import tf2_ros
@@ -78,11 +78,12 @@ class SemanticSegmentationNode(Node):
         self.frame_count = 0
         self.bridge = CvBridge()
 
-        # ---- 发布者（6路语义 + 6路RGB）----
+        # ---- 发布者（6路语义 + 6路RGB + 3路雷达）----
         self.pub_color = {}    # 语义方向 → publisher
         self.pub_raw = {}      # 语义标签方向 → publisher
         self.pub_rgb = {}      # RGB方向 → publisher
         self.pub_rgb_info = {} # RGB camera_info → publisher
+        self.pub_radar = {}    # 雷达名称 → publisher
         for direction in CAMERA_CONFIGS:
             self.pub_color[direction] = self.create_publisher(
                 Image, f"/perception/semantic_segmentation/{direction}/image", 10)
@@ -92,6 +93,13 @@ class SemanticSegmentationNode(Node):
                 Image, f"/sensing/camera/CAM_{direction}/image_raw", 10)
             self.pub_rgb_info[direction] = self.create_publisher(
                 CameraInfo, f"/sensing/camera/CAM_{direction}/camera_info", 10)
+        # 3路毫米波雷达
+        radar_qos = rclpy.qos.QoSProfile(
+            reliability=rclpy.qos.ReliabilityPolicy.BEST_EFFORT,
+            durability=rclpy.qos.DurabilityPolicy.VOLATILE, depth=1)
+        for rname in ("front", "front_left", "front_right"):
+            self.pub_radar[rname] = self.create_publisher(
+                PointCloud2, f"/sensing/radar/{rname}/raw", radar_qos)
         # 前向兼容: FRONT 同步到无方向前缀的话题
         self.pub_color_flat = self.create_publisher(Image, "/perception/semantic_segmentation/image", 10)
         self.pub_raw_flat = self.create_publisher(Image, "/perception/semantic_segmentation/raw", 10)
@@ -216,6 +224,30 @@ class SemanticSegmentationNode(Node):
 
         self.get_logger().info(f"6路语义+6路RGB相机已启动 @ {fps}FPS")
 
+        # ── 生成3路毫米波雷达 ──
+        radar_configs = {
+            "front":       carla.Transform(carla.Location(x=3.5, y=0.0, z=0.5)),
+            "front_left":  carla.Transform(carla.Location(x=2.5, y=-0.8, z=0.5),
+                                           carla.Rotation(yaw=-20.0)),
+            "front_right": carla.Transform(carla.Location(x=2.5, y=0.8, z=0.5),
+                                           carla.Rotation(yaw=20.0)),
+        }
+        for rname, rtf in radar_configs.items():
+            radar_bp = bp_lib.find("sensor.other.radar")
+            radar_bp.set_attribute("horizontal_fov", "30.0")
+            radar_bp.set_attribute("vertical_fov", "10.0")
+            radar_bp.set_attribute("range", "100.0")
+            radar_bp.set_attribute("points_per_second", "1500")
+            radar_bp.set_attribute("sensor_tick", str(1.0 / fps))
+            radar = world.spawn_actor(radar_bp, rtf, attach_to=ego_vehicle)
+            def make_radar_cb(cam, name):
+                def cb(data): self._on_radar(data, name)
+                return cb
+            radar.listen(make_radar_cb(radar, rname))
+            self.cameras.append(radar)
+            self.get_logger().info(f"  雷达 {rname}: 已启动")
+        self.get_logger().info(f"3路毫米波雷达已启动")
+
         # 恢复E2E同步模式
         if was_sync:
             settings.synchronous_mode = True
@@ -275,6 +307,35 @@ class SemanticSegmentationNode(Node):
             self.pub_camera_info.publish(ci)
         publish_once()
         self.get_logger().info(f"CameraInfo已发布: {width}x{height}, fx={fx:.1f}")
+
+    def _on_radar(self, data, name):
+        """毫米波雷达回调：CARLA RadarMeasurement → ROS PointCloud2"""
+        import struct
+        points = np.frombuffer(data.raw_data, dtype=np.float32).reshape(-1, 4)
+        # CARLA RadarDetection: [velocity, azimuth(rad), altitude(rad), depth(m)]
+        n = len(points)
+        buf = bytearray(n * 16)
+        for i in range(n):
+            vel, az, alt, depth = float(points[i, 0]), float(points[i, 1]), float(points[i, 2]), float(points[i, 3])
+            # 球坐标→笛卡尔坐标
+            x = depth * np.cos(alt) * np.cos(az)
+            y = depth * np.cos(alt) * np.sin(az)
+            z = depth * np.sin(alt)
+            struct.pack_into("<ffff", buf, i*16, x, y, z, vel)
+        msg = PointCloud2()
+        carla_ts = data.timestamp
+        msg.header.stamp = rclpy.time.Time(seconds=int(carla_ts), nanoseconds=int((carla_ts-int(carla_ts))*1e9)).to_msg()
+        msg.header.frame_id = "base_link"
+        msg.height = 1; msg.width = n; msg.point_step = 16; msg.row_step = n*16
+        msg.is_dense = True; msg.is_bigendian = False
+        msg.fields = [
+            PointField(name="x", offset=0, datatype=PointField.FLOAT32, count=1),
+            PointField(name="y", offset=4, datatype=PointField.FLOAT32, count=1),
+            PointField(name="z", offset=8, datatype=PointField.FLOAT32, count=1),
+            PointField(name="velocity", offset=12, datatype=PointField.FLOAT32, count=1),
+        ]
+        msg.data = bytes(buf)
+        self.pub_radar[name].publish(msg)
 
     def _on_rgb_image(self, image, direction="FRONT"):
         """RGB相机回调——直接发布bgr8图像+camera_info"""
