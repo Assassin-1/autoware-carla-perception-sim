@@ -248,6 +248,20 @@ class SemanticSegmentationNode(Node):
             self.get_logger().info(f"  雷达 {rname}: 已启动")
         self.get_logger().info(f"3路毫米波雷达已启动")
 
+        # ── 生成1路LiDAR ──
+        lidar_bp = bp_lib.find("sensor.lidar.ray_cast")
+        lidar_bp.set_attribute("range", "100.0")
+        lidar_bp.set_attribute("rotation_frequency", "10.0")
+        lidar_bp.set_attribute("channels", "64")
+        lidar_bp.set_attribute("points_per_second", "2200000")
+        lidar_bp.set_attribute("upper_fov", "10.0")
+        lidar_bp.set_attribute("lower_fov", "-25.0")
+        lidar_tf = carla.Transform(carla.Location(x=1.0, y=0.0, z=2.0))
+        self.lidar = world.spawn_actor(lidar_bp, lidar_tf, attach_to=ego_vehicle)
+        self.lidar_pub = self.create_publisher(PointCloud2, "/sensing/lidar/top/pointcloud_before_sync", 10)
+        self.lidar.listen(self._on_lidar)
+        self.get_logger().info("LiDAR已启动")
+
         # 恢复E2E同步模式
         if was_sync:
             settings.synchronous_mode = True
@@ -307,6 +321,22 @@ class SemanticSegmentationNode(Node):
             self.pub_camera_info.publish(ci)
         publish_once()
         self.get_logger().info(f"CameraInfo已发布: {width}x{height}, fx={fx:.1f}")
+
+    def _on_lidar(self, data):
+        """LiDAR回调：CARLA点云 → ROS PointCloud2"""
+        points = np.frombuffer(data.raw_data, dtype=np.float32).reshape(-1, 4)
+        n = len(points)
+        carla_ts = data.timestamp
+        msg = PointCloud2()
+        msg.header.stamp = rclpy.time.Time(seconds=int(carla_ts), nanoseconds=int((carla_ts-int(carla_ts))*1e9)).to_msg()
+        msg.header.frame_id = "velodyne_top"
+        msg.height = 1; msg.width = n
+        msg.fields = [PointField(name=f, offset=i*4, datatype=PointField.FLOAT32, count=1)
+                      for i, f in enumerate(["x","y","z","intensity"])]
+        msg.point_step = 16; msg.row_step = n*16
+        msg.is_dense = True; msg.is_bigendian = False
+        msg.data = points.tobytes()
+        self.lidar_pub.publish(msg)
 
     def _on_radar(self, data, name):
         """毫米波雷达回调：CARLA RadarMeasurement → ROS PointCloud2"""
@@ -413,7 +443,9 @@ class SemanticSegmentationNode(Node):
             for cam in self.cameras:
                 if cam.is_alive:
                     cam.destroy()
-            self.get_logger().info(f"6路语义+6路RGB相机已销毁")
+        if hasattr(self, "lidar") and self.lidar.is_alive:
+            self.lidar.destroy()
+            self.get_logger().info("LiDAR已销毁")
         if hasattr(self, "_own_vehicle") and self._own_vehicle:
             if hasattr(self, "ego_vehicle") and self.ego_vehicle.is_alive:
                 self.ego_vehicle.destroy()
