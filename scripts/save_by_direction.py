@@ -387,8 +387,11 @@ class DirectionSyncedSaver(Node):
         radar_dir.mkdir(parents=True, exist_ok=True)
         for rt, rmsg in self.latest_radars.items():
             if rmsg is not None:
-                radar_name = rt.replace("/sensing/radar/", "").replace("/raw", "").replace("/", "_")
-                self._save_pcd(rmsg, radar_dir / f"radar_{radar_name}_{ts_str}.pcd")
+                try:
+                    radar_name = rt.replace("/sensing/radar/", "").replace("/raw", "").replace("/", "_")
+                    self._save_pcd(rmsg, radar_dir / f"radar_{radar_name}_{ts_str}.pcd")
+                except Exception:
+                    pass
 
         # ── 保存6方向数据 ──
         for direction in CAMERAS:
