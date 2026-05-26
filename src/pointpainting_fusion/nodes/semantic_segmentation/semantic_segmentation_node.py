@@ -256,6 +256,7 @@ class SemanticSegmentationNode(Node):
         lidar_bp.set_attribute("points_per_second", "2200000")
         lidar_bp.set_attribute("upper_fov", "10.0")
         lidar_bp.set_attribute("lower_fov", "-25.0")
+        lidar_bp.set_attribute("sensor_tick", str(1.0 / fps))
         lidar_tf = carla.Transform(carla.Location(x=1.0, y=0.0, z=2.0))
         self.lidar = world.spawn_actor(lidar_bp, lidar_tf, attach_to=ego_vehicle)
         lidar_qos = rclpy.qos.QoSProfile(
