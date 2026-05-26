@@ -175,12 +175,14 @@ class DirectionSyncedSaver(Node):
         self.latest_pcd = msg
 
     def _query_distances(self):
-        """获取目标距离。优先CARLA API，fallback ROS2检测话题。"""
-        # 优先 CARLA API
-        if self.carla_client is not None:
+        """获取目标距离。优先CARLA API(新连接)，fallback ROS2检测话题。"""
+        # 优先 CARLA API——每次新建连接避免ROS2 spin阻塞
+        try:
             carla_result = self._query_distances_carla()
             if any(carla_result.values()):
                 return carla_result
+        except Exception:
+            pass
         # fallback: ROS2 检测话题
         return self._query_distances_ros()
 
