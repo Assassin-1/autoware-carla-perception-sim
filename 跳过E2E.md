@@ -58,7 +58,7 @@
 
 ```bash
 cd ~/Carla_0.9.16
-./CarlaUE4.sh -world-port=2000 -prefernvidia -quality-level=Low -RenderOffScreen &
+./CarlaUE4.sh -world-port=2000 -prefernvidia -quality-level=Low -RenderOffScreen
 ```
 
 ### 2. 宿主机：启动容器

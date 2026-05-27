@@ -78,7 +78,7 @@ class SemanticSegmentationNode(Node):
         self.frame_count = 0
         self.bridge = CvBridge()
 
-        # ---- 发布者（6路语义 + 6路RGB + 3路雷达）----
+        # ---- 发布者（6路语义 + 6路RGB + 3路雷达 + 1路LiDAR）----
         self.pub_color = {}    # 语义方向 → publisher
         self.pub_raw = {}      # 语义标签方向 → publisher
         self.pub_rgb = {}      # RGB方向 → publisher
@@ -259,14 +259,18 @@ class SemanticSegmentationNode(Node):
         lidar_bp.set_attribute("sensor_tick", str(1.0 / fps))
         lidar_tf = carla.Transform(carla.Location(x=1.0, y=0.0, z=2.0))
         self.lidar = world.spawn_actor(lidar_bp, lidar_tf, attach_to=ego_vehicle)
+        # RELIABLE QoS 用于大消息 (4MB+)，避免 BEST_EFFORT 在 CycloneDDS 下丢消息
         lidar_qos = rclpy.qos.QoSProfile(
-            reliability=rclpy.qos.ReliabilityPolicy.BEST_EFFORT,
+            reliability=rclpy.qos.ReliabilityPolicy.RELIABLE,
             durability=rclpy.qos.DurabilityPolicy.VOLATILE, depth=1)
         self.lidar_pub = self.create_publisher(PointCloud2, "/sensing/lidar/top/pointcloud_before_sync", lidar_qos)
-        self.lidar.listen(self._on_lidar)
+        # 使用闭包注册回调（与相机/雷达一致的闭包模式，避免bound method引用问题）
+        def lidar_closure(data):
+            self._on_lidar(data)
+        self.lidar.listen(lidar_closure)
         self.get_logger().info("LiDAR已启动")
 
-        # 保持异步模式 — 无 E2E 时无需同步 tick，相机按 sensor_tick 自由运行
+        # 保持异步模式 — 无 E2E 时无需同步 tick，传感器按 sensor_tick 自由运行
         if was_sync:
             self.get_logger().info("保持CARLA异步模式（传感器自由运行，无需外部tick）")
 
@@ -325,40 +329,53 @@ class SemanticSegmentationNode(Node):
         self.get_logger().info(f"CameraInfo已发布: {width}x{height}, fx={fx:.1f}")
 
     def _on_lidar(self, data):
-        """LiDAR回调：CARLA点云 → ROS PointCloud2"""
-        points = np.frombuffer(data.raw_data, dtype=np.float32).reshape(-1, 4)
+        """LiDAR回调（CARLA线程）：直接发布PointCloud2"""
+        # 无条件stderr日志，确保回调被追踪
+        import sys
+        if not hasattr(self, '_lidar_cb_count'):
+            self._lidar_cb_count = 0
+            print(f"[LIDAR_CB] First callback: {len(data.raw_data)} bytes", file=sys.stderr, flush=True)
+        self._lidar_cb_count += 1
+        if self._lidar_cb_count <= 3:
+            print(f"[LIDAR_CB] Frame {self._lidar_cb_count}: {len(data.raw_data)} bytes", file=sys.stderr, flush=True)
+
+        points = np.frombuffer(data.raw_data, dtype=np.float32).reshape(-1, 4).copy()
         n = len(points)
         carla_ts = data.timestamp
         msg = PointCloud2()
-        msg.header.stamp = rclpy.time.Time(seconds=int(carla_ts), nanoseconds=int((carla_ts-int(carla_ts))*1e9)).to_msg()
+        msg.header.stamp = rclpy.time.Time(
+            seconds=int(carla_ts),
+            nanoseconds=int((carla_ts - int(carla_ts)) * 1e9)).to_msg()
         msg.header.frame_id = "velodyne_top"
         msg.height = 1; msg.width = n
-        msg.fields = [PointField(name=f, offset=i*4, datatype=PointField.FLOAT32, count=1)
-                      for i, f in enumerate(["x","y","z","intensity"])]
-        msg.point_step = 16; msg.row_step = n*16
+        msg.fields = [PointField(name=f, offset=i * 4, datatype=PointField.FLOAT32, count=1)
+                      for i, f in enumerate(["x", "y", "z", "intensity"])]
+        msg.point_step = 16; msg.row_step = n * 16
         msg.is_dense = True; msg.is_bigendian = False
         msg.data = points.tobytes()
         self.lidar_pub.publish(msg)
+        if self._lidar_cb_count % 50 == 0:
+            self.get_logger().info(f"LiDAR直接发布 #{self._lidar_cb_count}: {n}点 {len(msg.data)}bytes")
 
     def _on_radar(self, data, name):
-        """毫米波雷达回调：CARLA RadarMeasurement → ROS PointCloud2"""
+        """毫米波雷达回调（CARLA线程）：直接发布PointCloud2"""
         import struct
         points = np.frombuffer(data.raw_data, dtype=np.float32).reshape(-1, 4)
-        # CARLA RadarDetection: [velocity, azimuth(rad), altitude(rad), depth(m)]
         n = len(points)
         buf = bytearray(n * 16)
         for i in range(n):
             vel, az, alt, depth = float(points[i, 0]), float(points[i, 1]), float(points[i, 2]), float(points[i, 3])
-            # 球坐标→笛卡尔坐标
             x = depth * np.cos(alt) * np.cos(az)
             y = depth * np.cos(alt) * np.sin(az)
             z = depth * np.sin(alt)
-            struct.pack_into("<ffff", buf, i*16, x, y, z, vel)
+            struct.pack_into("<ffff", buf, i * 16, x, y, z, vel)
         msg = PointCloud2()
         carla_ts = data.timestamp
-        msg.header.stamp = rclpy.time.Time(seconds=int(carla_ts), nanoseconds=int((carla_ts-int(carla_ts))*1e9)).to_msg()
+        msg.header.stamp = rclpy.time.Time(
+            seconds=int(carla_ts),
+            nanoseconds=int((carla_ts - int(carla_ts)) * 1e9)).to_msg()
         msg.header.frame_id = "base_link"
-        msg.height = 1; msg.width = n; msg.point_step = 16; msg.row_step = n*16
+        msg.height = 1; msg.width = n; msg.point_step = 16; msg.row_step = n * 16
         msg.is_dense = True; msg.is_bigendian = False
         msg.fields = [
             PointField(name="x", offset=0, datatype=PointField.FLOAT32, count=1),

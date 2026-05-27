@@ -37,6 +37,7 @@ from cv_bridge import CvBridge
 import cv2
 import numpy as np
 from pathlib import Path
+import math
 
 CAMERAS = {
     "FRONT":       "/sensing/camera/CAM_FRONT/image_raw",
@@ -54,6 +55,17 @@ DIR_NAMES = {
     "BACK":        "后视_BACK",
     "BACK_LEFT":   "左后_BACK_LEFT",
     "BACK_RIGHT":  "右后_BACK_RIGHT",
+}
+
+# 6相机外参 (base_link坐标, 与 semantic_segmentation_node 一致)
+WHEELBASE_HALF = 1.425
+CAMERA_CONFIGS = {
+    "FRONT":       {"x": 2.225, "y":  0.000, "z": 1.600, "yaw":    0.0, "fov": 70.0},
+    "FRONT_LEFT":  {"x": 1.695, "y": -0.550, "z": 1.600, "yaw":  -55.0, "fov": 70.0},
+    "FRONT_RIGHT": {"x": 1.695, "y":  0.550, "z": 1.600, "yaw":   55.0, "fov": 70.0},
+    "BACK":        {"x":-0.575, "y":  0.000, "z": 1.600, "yaw":  180.0, "fov":110.0},
+    "BACK_LEFT":   {"x": 1.105, "y": -0.550, "z": 1.600, "yaw": -110.0, "fov": 70.0},
+    "BACK_RIGHT":  {"x": 1.105, "y":  0.550, "z": 1.600, "yaw":  110.0, "fov": 70.0},
 }
 
 
@@ -174,6 +186,41 @@ class DirectionSyncedSaver(Node):
     def _on_pcd(self, msg):
         self.latest_pcd = msg
 
+    def _get_visible_cameras(self, world_x, world_y, world_z, ego_loc, ego_yaw):
+        """判断一个世界坐标点对哪些相机可见，返回相机方向列表。
+
+        算法: NPC世界坐标 → base_link → 各相机局部坐标 → FOV判定。
+        返回按相机前方距离排序的可见相机列表 (最近优先)。
+        """
+        cos_ey, sin_ey = math.cos(-ego_yaw), math.sin(-ego_yaw)
+        dx_w = world_x - ego_loc.x
+        dy_w = world_y - ego_loc.y
+        # 变换到 base_link
+        bx = cos_ey * dx_w - sin_ey * dy_w
+        by = sin_ey * dx_w + cos_ey * dy_w
+
+        visible = []
+        for direction, cfg in CAMERA_CONFIGS.items():
+            cam_x = cfg["x"] - WHEELBASE_HALF
+            cam_y = cfg["y"]
+            cam_yaw_rad = math.radians(cfg["yaw"])
+            cos_c, sin_c = math.cos(-cam_yaw_rad), math.sin(-cam_yaw_rad)
+            half_fov = math.radians(cfg["fov"] / 2.0)
+
+            dx = bx - cam_x
+            dy = by - cam_y
+            xc = cos_c * dx - sin_c * dy  # NPC在相机前方距离
+            yc = sin_c * dx + cos_c * dy  # NPC侧向偏移
+
+            if xc > 0.5:  # 在相机前方至少0.5米
+                angle = math.atan2(abs(yc), xc)
+                if angle < half_fov:
+                    visible.append((xc, direction))  # (前方距离, 方向名)
+
+        # 按前方距离排序，最近的优先
+        visible.sort()
+        return [d for _, d in visible]
+
     def _query_distances(self):
         """获取目标距离。优先CARLA API(新连接)，fallback ROS2检测话题。"""
         # 优先 CARLA API——每次新建连接避免ROS2 spin阻塞
@@ -188,7 +235,7 @@ class DirectionSyncedSaver(Node):
 
     def _query_distances_carla(self):
         """CARLA API查询NPC距离——每次新建连接"""
-        import math, time, carla
+        import time, carla
         result = {d: [] for d in CAMERAS}
         try:
             client = carla.Client("localhost", 2000)
@@ -205,25 +252,32 @@ class DirectionSyncedSaver(Node):
                 if was: s.synchronous_mode = True; world.apply_settings(s)
                 return result
             et = ego.get_transform(); el = et.location
-            npcs = []
+            eyaw = math.radians(et.rotation.yaw)
+
+            # 收集所有NPC，计算每个NPC对哪些相机可见
+            npc_list = []
             for a in world.get_actors():
                 if "vehicle" in a.type_id and "traffic" in a.attributes.get("role_name",""):
                     loc = a.get_transform().location
                     d = math.sqrt((loc.x-el.x)**2 + (loc.y-el.y)**2)
                     name = a.type_id.split(".")[-1][:12]
-                    npcs.append((name, d, loc.x, loc.y))
+                    vis = self._get_visible_cameras(loc.x, loc.y, loc.z, el, eyaw)
+                    npc_list.append((name, d, loc.x, loc.y, vis))
             if was: s.synchronous_mode = True; world.apply_settings(s)
-            # 所有方向保存相同数据（标注"全部NPC"）
-            if npcs:
+
+            # 每个方向保存该方向可见的NPC，并标注识别来源
+            if npc_list:
                 for direction in CAMERAS:
-                    result[direction] = [("NPC", d, wx, wy) for name, d, wx, wy in npcs]
+                    for name, d, wx, wy, vis in npc_list:
+                        # 主方向=最近可见相机，若无则标记为"其他"
+                        primary = vis[0] if vis else "other"
+                        result[direction].append((name, d, wx, wy, primary, vis))
         except Exception:
             pass
         return result
 
     def _query_distances_ros(self):
-        """从ROS2检测话题提取(world坐标，无FOV过滤)"""
-        import math
+        """从ROS2检测话题提取(base_link坐标)，计算各相机FOV可见性"""
         result = {d: [] for d in CAMERAS}
         if self.latest_detections is None:
             return result
@@ -236,83 +290,39 @@ class DirectionSyncedSaver(Node):
                 best = max(obj.classification, key=lambda c: c.probability)
                 labels = {0:"unknown",1:"car",2:"truck",3:"bus",5:"motorcycle",6:"bicycle",7:"pedestrian"}
                 label = labels.get(best.label, "unknown")
+            # 在base_link坐标系中判断各相机FOV可见性
+            # 检测结果已在base_link中，绕过世界变换直接判断FOV
+            vis = self._get_visible_cameras_in_bl(px, py)
+            primary = vis[0] if vis else "other"
             for direction in CAMERAS:
-                result[direction].append((label, d, px, py))
+                result[direction].append((label, d, px, py, primary, vis))
         return result
-        """从 CARLA 查询各方向相机视野内目标距离。
-        返回 {direction: [(name, distance_m, world_xy), ...]}"""
-        result = {d: [] for d in CAMERAS}
-        if self.carla_client is None:
-            return result
-        was_sync = False
-        try:
-            import math, time
-            world = self.carla_world
-            # 临时退出同步模式以查询 actors（避免 get_actors 超时）
-            settings = world.get_settings()
-            was_sync = settings.synchronous_mode
-            if was_sync:
-                settings.synchronous_mode = False
-                world.apply_settings(settings)
-                time.sleep(0.3)
-            # 获取 ego 车辆位姿
-            ego = None
-            for a in world.get_actors():
-                if "vehicle" in a.type_id and a.attributes.get("role_name", "") in ("ego_vehicle", "hero"):
-                    ego = a; break
-            if ego is None:
-                if was_sync:
-                    settings.synchronous_mode = True
-                    world.apply_settings(settings)
-                return result
-            et = ego.get_transform()
-            el = et.location
-            eyaw = math.radians(et.rotation.yaw)
 
-            # 获取所有 traffic NPC
-            npcs = []
-            for a in world.get_actors():
-                if "vehicle" in a.type_id and "traffic" in a.attributes.get("role_name", ""):
-                    loc = a.get_transform().location
-                    d = math.sqrt((loc.x - el.x)**2 + (loc.y - el.y)**2)
-                    name = a.type_id.split(".")[-1][:12]
-                    npcs.append((name, loc.x, loc.y, loc.z, d))
-            if not npcs:
-                return result
+    def _get_visible_cameras_in_bl(self, bx, by):
+        """在base_link坐标中判断点对各相机的可见性（ROS2检测结果用）。
 
-            # 变换到 base_link
-            cos_y, sin_y = math.cos(-eyaw), math.sin(-eyaw)
-            bl_npcs = []
-            for name, wx, wy, wz, d in npcs:
-                dx = wx - el.x; dy = wy - el.y
-                bx = cos_y * dx - sin_y * dy
-                by = sin_y * dx + cos_y * dy
-                bl_npcs.append((name, bx, by, wz - el.z, d, wx, wy))
+        与 _get_visible_cameras 不同，此方法假设输入坐标已在base_link系，
+        直接对各相机做FOV判定。
+        """
+        visible = []
+        for direction, cfg in CAMERA_CONFIGS.items():
+            cam_x = cfg["x"] - WHEELBASE_HALF
+            cam_y = cfg["y"]
+            cam_yaw_rad = math.radians(cfg["yaw"])
+            cos_c, sin_c = math.cos(-cam_yaw_rad), math.sin(-cam_yaw_rad)
+            half_fov = math.radians(cfg["fov"] / 2.0)
 
-            # 每方向判断 NPC 是否在 FOV 内
-            for direction, cfg in CAMERAS.items():
-                cam_x = cfg["x"] - 1.425  # WHEELBASE_HALF
-                cam_yaw = math.radians(cfg["yaw"])
-                cos_c, sin_c = math.cos(-cam_yaw), math.sin(-cam_yaw)
-                half_fov = math.radians(cfg["fov"] / 2.0)
-                for name, bx, by, bz, d, wx, wy in bl_npcs:
-                    dx = bx - cam_x; dy = by - cfg["y"]
-                    xc = cos_c * dx - sin_c * dy  # 相机前方距离
-                    yc = sin_c * dx + cos_c * dy  # 侧向距离
-                    if xc > 0.5:  # 在相机前方
-                        angle = math.atan2(abs(yc), xc)
-                        if angle < half_fov:
-                            result[direction].append((name, d, wx, wy))
-        except Exception as e:
-            self.get_logger().debug(f"距离查询失败: {e}")
-        finally:
-            if was_sync:
-                try:
-                    settings.synchronous_mode = True
-                    world.apply_settings(settings)
-                except Exception:
-                    pass
-        return result
+            dx = bx - cam_x
+            dy = by - cam_y
+            xc = cos_c * dx - sin_c * dy
+            yc = sin_c * dx + cos_c * dy
+
+            if xc > 0.5:
+                angle = math.atan2(abs(yc), xc)
+                if angle < half_fov:
+                    visible.append((xc, direction))
+        visible.sort()
+        return [d for _, d in visible]
 
     def save_current_frame(self):
         # 检查数据完整性——sem可用则继续，仅cam缺失不阻断
@@ -428,15 +438,17 @@ class DirectionSyncedSaver(Node):
                     self.latest_overlays[direction], "bgr8")
                 cv2.imwrite(str(folder / f"overlay_{ts_str}.png"), overlay_img)
 
-            # 目标距离日志 (从检测话题提取)
+            # 目标距离日志 (标注每个目标的识别相机来源)
             dets = dist_data.get(direction, [])
             if dets:
                 log_path = folder / f"distances_{ts_str}.txt"
-                lines = [f"# {direction} 方向识别的目标距离 (base_link坐标系)", f"# 时间戳: {ts_str}"]
-                lines.append(f"{'类别':<12} {'距离':>8} {'x_bl':>8} {'y_bl':>8}")
-                lines.append("-" * 40)
-                for label, d, px, py in sorted(dets, key=lambda x: x[1]):
-                    lines.append(f"  {label:<10} {d:>8.1f}m {px:>8.1f} {py:>8.1f}")
+                lines = [f"# {direction} 方向识别的目标距离", f"# 时间戳: {ts_str}"]
+                lines.append(f"  {'类别':<12} {'距离':>8} {'x_bl':>8} {'y_bl':>8}  {'识别相机':<24}")
+                lines.append("  " + "-" * 65)
+                # dets: (label, d, px, py, primary_cam, [visible_cameras])
+                for label, d, px, py, primary, vis in sorted(dets, key=lambda x: x[1]):
+                    vis_str = "/".join(vis) if vis else "无"
+                    lines.append(f"  {label:<10} {d:>8.1f}m {px:>8.1f} {py:>8.1f}  {vis_str:<24}")
                 log_path.write_text("\n".join(lines))
 
             saved_count += 1

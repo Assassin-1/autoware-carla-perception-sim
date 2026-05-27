@@ -68,10 +68,10 @@ autoware-carla-perception-sim/
 
 ### 1. 部署数据文件
 
-```bash
-cd /home/ryan/autoware-carla-perception-sim
-./scripts/deploy-all.sh
-```
+1）按照autoware官方文档部署docker环境（https://autowarefoundation.github.io/autoware-documentation/main/installation/autoware/docker-installation/）或者参考仓库“内国内部署详解.md”
+2）在宿主机内下载并解压Carla 0.9.16
+3)按照autoware官方文档部署Autoware Interface
+4）先尝试启动，确保环境无误,之后进行部署本感知模块
 
 ### 2. 启动CARLA
 
@@ -88,7 +88,16 @@ cd ~/Carla_0.9.16
 cd ~/autoware-project001
 ./start-autoware.sh
 ```
-
+或者
+```bash
+docker run -it --rm --net=host --gpus all \
+  -e ROS_LOCALHOST_ONLY=1 \
+  -v ~/autoware:/workspace:rw \
+  -v ~/autoware_map:/autoware_map:ro \
+  -v ~/autoware_data:/autoware_data:rw \
+  -v ~/autoware-carla-perception-sim:/autoware-carla-perception-sim:rw \
+  autoware-carla:universe-devel-cuda /bin/bash
+```
 容器启动后占用当前终端（前台运行）。以下步骤需在**另一个终端**中进入容器执行。
 
 ### 4. 容器内创建符号链接
